@@ -81,7 +81,7 @@ tested on pages 103 and 115:
 
 | wrong letter | stop for comma | dropped letter | added letter | dot (in/m) | wrong digit |
 |---|---|---|---|---|---|
-| 183 of 185 | 121 of 122 | 189 of 190 | 190 of 190 | 283 of 284 | 5 of 9 |
+| 183 of 185 | 121 of 122 | 188 of 190 | 190 of 190 | 281 of 284 | 1 of 5 |
 
 It raised 80 flags on the two pages (20 a column). Because the text is raw OCR, some of these
 are real misreadings the check found (*pramissa* for *præmissa*, *aque* for *æque*). Most of
