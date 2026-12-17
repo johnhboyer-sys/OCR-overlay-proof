@@ -52,6 +52,29 @@ reading it is not steered. Add `--show-flags` to list the program's own flags un
 
 `overlay-proof demo DIR` runs all of this on a made-up book in about half a minute.
 
+## Starting from nothing
+
+You do not need a good OCR model to begin. The type can be learned from a stock model's raw
+reading, and the overlay then helps you correct it. Each round improves both the model and the
+type.
+
+1. Read five pages with a stock model (for Latin print, Kraken's CATMuS-Print). Choose pages
+   that between them have every digit and capital.
+2. Learn the type from that raw reading.
+3. Correct the five pages on the overlay page. That gives you five pages of ground truth.
+4. Train the OCR model further on those pages, and read the rest of the book again with it.
+5. Learn the type again, from the corrected pages.
+6. Check more pages, correct them, add them to the ground truth, and go round again.
+
+Do not check a page with a type learned from that page's own uncorrected text: split the pages,
+learn from one half and check the other. The overlay does not make the first pages perfect by
+itself. It misses u/n and e/c, letters too rare to judge, and italics, so read those pages with
+care.
+
+Corrections go in a rulings file (`overlay_proof/rulings.py`), one JSON line per line ruled.
+`rulings.export` writes each ruled line as an image with its text beside it, the form Kraken's
+trainer reads with `ketos train -f path`.
+
 ## How well it works
 
 Measured by planting one error at a time in lines whose text is known to be right, on pages
