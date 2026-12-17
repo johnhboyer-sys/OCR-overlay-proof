@@ -1,0 +1,23 @@
+[project]
+name = "overlay-proof"
+version = "0.1.0"
+description = "Check an OCR transcription by setting it in the book's own type over the scan"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "pillow>=10.1"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+overlay-proof = "overlay_proof.cli:main"
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["overlay_proof"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
