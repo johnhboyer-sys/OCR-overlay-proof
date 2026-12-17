@@ -166,7 +166,88 @@ def pitch(lines: list[dict]) -> float:
     return float(np.median([x for x in gaps if x < 1.6 * g]))       # a blank line between paragraphs is not the pitch
 
 
-def columns(image: Path, lines: list[dict], scale: float | None = None, name: str = '') -> list[list[dict]]:
+def _cut(l: dict, keep) -> dict | None:
+    """The line with only the characters `keep(i)` allows, spaces at the ends trimmed."""
+    idx = [i for i in range(len(l['read'])) if keep(i)]
+    while idx and l['read'][idx[0]].isspace():
+        idx.pop(0)
+    while idx and l['read'][idx[-1]].isspace():
+        idx.pop()
+    if not idx:
+        return None
+    read = ''.join(l['read'][i] for i in idx)
+    xs = [l['x'][i] for i in idx]
+    return {**l, 'read': read, 'text': read, 'x': xs,
+            'box': [min(a for a, _ in xs), l['box'][1], max(b for _, b in xs), l['box'][3]]}
+
+
+def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) -> list[dict]:
+    """Where the OCR's layout ran two columns together, part them at the gutter: the narrowest
+    run of paper between the columns, found from the ink.  Lines that cross it are cut there.
+    Words standing outside a column's usual edges (line numbers in the gutter or margin) are
+    taken off the line and the column's edges kept in `edge`.  Only for n == 2, and only for
+    lines whose text is the OCR's own reading (a separate transcription cannot be cut by place)."""
+    from PIL import Image
+    if n != 2:
+        raise ValueError('only two columns are handled')
+    by = {}
+    for l in lines:
+        by.setdefault(l['block'], []).append(l)
+    body = [l for ls in by.values() if len(ls) >= least for l in ls]
+    if not body:
+        return lines
+    ink = 255 - np.asarray(Image.open(image).convert('L'), np.float32)
+    x0, x1 = int(min(l['box'][0] for l in body)), int(max(l['box'][2] for l in body))
+    y0, y1 = int(min(l['box'][1] for l in body)), int(max(l['box'][3] for l in body))
+    prof = ink[y0:y1, x0:x1].sum(0)
+    k = max(3, int(pitch(body) / 3))
+    prof = np.convolve(prof, np.ones(k) / k, 'same')
+    a, b = int(.35 * (x1 - x0)), int(.65 * (x1 - x0))
+    gutter = x0 + a + int(np.argmin(prof[a:b]))
+    out, sides = [], {'L': [], 'R': []}
+    for l in lines:
+        if l not in body:
+            out.append(l)
+            continue
+        if l['text'] != l['read']:
+            raise ValueError(f"{l['id']}: its text is not the OCR's reading, so it cannot be cut at the gutter")
+        mid = [(p + q) / 2 for p, q in l['x']]
+        for side, keep in (('L', lambda i: mid[i] < gutter), ('R', lambda i: mid[i] >= gutter)):
+            got = _cut(l, keep)
+            if got and any(c.isalnum() for c in got['read']):
+                got = {**got, 'id': f"{l['id']}{side}", 'block': f"{l['block']}-{side}"}
+                sides[side].append(got)
+    for side, ls in sides.items():
+        if not ls:
+            continue
+        starts = []
+        for l in ls:
+            w = l['read'].split()[0]
+            if not any(c.isdigit() for c in w):
+                starts.append(l['box'][0])
+        lo = float(np.median(starts)) if starts else min(l['box'][0] for l in ls)
+        hi = float(np.median([l['box'][2] for l in ls]))      # justified lines end together; numbers stand past
+        for l in ls:
+            words, i = [], 0
+            for w in l['read'].split(' '):
+                words.append((i, i + len(w)))
+                i += len(w) + 1
+            off = set()
+            for p, q in words:
+                if q > p and all((l['x'][j][0] + l['x'][j][1]) / 2 < lo - 4 or (l['x'][j][0] + l['x'][j][1]) / 2 > hi + 4
+                                 for j in range(p, q)):
+                    off |= set(range(p, q))
+            got = _cut(l, lambda i: i not in off) if off else l
+            if got and len(got['read']) <= 3 and all(c.isdigit() or c.isspace() for c in got['read']):
+                continue                               # a line number the OCR took for a line of its own
+            if got and any(c.isalnum() for c in got['read']):
+                got['edge'] = (lo - 6, hi + 6)
+                out.append(got)
+    return out
+
+
+def columns(image: Path, lines: list[dict], scale: float | None = None, name: str = '',
+            least: int = 3) -> list[list[dict]]:
     """Each block of the page as a column ready for `typefit`: its ink enlarged or shrunk so the line
     pitch is `typefit.PITCH`, and its lines cut along their baselines."""
     from PIL import Image
@@ -178,6 +259,8 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
     for l in lines:
         blocks.setdefault(l['block'], []).append(l)
     for b, ls in blocks.items():
+        if len(ls) < least:                            # running heads, page numbers: too few lines to set
+            continue
         ls = sorted(ls, key=lambda l: l['box'][1])
         m = 1.3 * tf.PITCH / scale                     # room above the first line and below the last
         x0 = max(0, int(min(l['box'][0] for l in ls) - m / 2))
@@ -191,13 +274,15 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
         for l in ls:
             if not l['read'].strip() or not l['text'].strip():
                 continue
-            rows.append({'id': l['id'], 'use': l['use'], 'text': l['text'], 'read': l['read'],
+            rows.append({'id': l['id'], 'use': l['use'], 'text': l['text'], 'read': l['read'], 'edge': l.get('edge'),
                          'box': ((l['box'][1] - y0) * scale, (l['box'][3] - y0) * scale),
                          'gx': [((a + c) / 2 - x0) * scale for a, c in l['x']]})
         if rows:
             col = tf.cut_lines(gray, rows, f'{name}{b}')
-            for l in col:
-                l['edge'] = (tf.PAD, tf.PAD + gray.shape[1])
+            for l, r in zip(col, rows):
+                e = r['edge']
+                l['edge'] = (tf.PAD, tf.PAD + gray.shape[1]) if e is None else \
+                    (tf.PAD + int((e[0] - x0) * scale), tf.PAD + int((e[1] - x0) * scale))
                 l['page'] = name
             out.append(col)
     return out

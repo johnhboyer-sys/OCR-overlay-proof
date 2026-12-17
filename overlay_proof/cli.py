@@ -42,11 +42,13 @@ def _scans(args: list[str]) -> list[Path]:
     return out
 
 
-def _columns(scans: list[Path], use: bool | None, scale: float | None, log) -> list[list[dict]]:
+def _columns(scans: list[Path], use: bool | None, scale: float | None, log, split: int = 1) -> list[list[dict]]:
     """use=True: every line is checked text.  None: as the lines file says."""
     cols = []
     for s in scans:
         L = pages.read_lines(_lines_for(s))
+        if split > 1:
+            L = pages.split_columns(s, L, split)
         if use is not None:
             for l in L:
                 l['use'] = use
@@ -64,6 +66,8 @@ def main(argv=None) -> None:
         p.add_argument('scans', nargs='+', help='scan files, or folders of them')
         p.add_argument('--type', type=Path, required=True, help='the learned type (.npz)')
         p.add_argument('--scale', type=float, help=f'enlarge the scans this much (default: to a line pitch of {tf.PITCH} px)')
+        p.add_argument('--columns', type=int, default=1,
+                       help='2: part lines the OCR ran across two columns, at the gutter')
         if name == 'check':
             p.add_argument('--out', type=Path, default=Path('overlay'), help='folder for the pages and flags')
             p.add_argument('--show-flags', action='store_true', help="list the program's flags under each line")
@@ -76,7 +80,7 @@ def main(argv=None) -> None:
     log = lambda *x: print(*x, f'({time.time() - t0:.0f}s)', file=sys.stderr, flush=True)
 
     if a.do == 'learn':
-        cols = _columns(_scans(a.scans), True, a.scale, log)
+        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns)
         ty = check.learn(cols, log=log)
         ty.save(a.type)
         picture.sheet(ty, a.type.with_suffix('.png'))
@@ -88,7 +92,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'check':
         ty = tf.Type.load(a.type)
-        done = check.check(_columns(_scans(a.scans), None, a.scale, log), ty)
+        done = check.check(_columns(_scans(a.scans), None, a.scale, log, a.columns), ty)
         a.out.mkdir(parents=True, exist_ok=True)
         with open(a.out / 'flags.tsv', 'w', newline='', encoding='utf-8') as fh:
             w = csv.writer(fh, delimiter='\t')
@@ -106,7 +110,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)
-        m = check.measure(_columns(_scans(a.scans), True, a.scale, log), ty, seed=a.seed, log=log)
+        m = check.measure(_columns(_scans(a.scans), True, a.scale, log, a.columns), ty, seed=a.seed, log=log)
         print(check.report(m))
 
     elif a.do == 'demo':

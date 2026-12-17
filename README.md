@@ -73,8 +73,19 @@ columns:
 
 The five pages had no 0, 4 or 8, so the five-page type could not check most digits.
 
-Both were measured with the code each book used. This repository joins those two versions;
-its own tests run on a made-up book only.
+Both were measured with the code each book used.
+
+**This tool, with nothing checked by hand.** Same book, pages 82, 231, 370, 862 and 869 read by
+a stock Kraken model (CATMuS-Print Large), its raw reading used as the text to learn from;
+tested on pages 103 and 115:
+
+| wrong letter | stop for comma | dropped letter | added letter | dot (in/m) | wrong digit |
+|---|---|---|---|---|---|
+| 183 of 185 | 121 of 122 | 189 of 190 | 190 of 190 | 283 of 284 | 5 of 9 |
+
+It raised 80 flags on the two pages (20 a column). Because the text is raw OCR, some of these
+are real misreadings the check found (*pramissa* for *præmissa*, *aque* for *æque*). Most of
+the rest are italic, small capital and letterspaced words, which this version does not learn.
 
 ## Limits
 
