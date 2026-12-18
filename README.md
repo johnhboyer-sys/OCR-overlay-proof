@@ -271,3 +271,7 @@ uv run --with pytest --with numpy --with pillow --no-project pytest tests -q
 The method was worked out on Bonitz's *Index Aristotelicus* and then used on John of St.
 Thomas, both for [aristotle-reader](https://github.com/johnhboyer-sys/aristotle-reader). This
 repository joins the two versions into one tool.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
