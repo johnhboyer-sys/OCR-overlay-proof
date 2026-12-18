@@ -147,6 +147,8 @@ def test_a_line_touching_this_one_is_not_beside_it():
     mk = lambda a, b: {'box': (a, 100, b, 140)}
     l, near, far = mk(100, 150), mk(150, 190), mk(200, 240)
     assert pages.beside(l, [l, near, far]) == [far]
+    assert pages.beside(far, [l, near, far]) == [l, near]     # clear of it on the left
+    assert pages.beside(near, [l, near, far]) == [far]        # `l` touches it on the left
 
 
 def test_a_neighbour_at_a_small_scale_is_clear_by_more_than_the_mask():

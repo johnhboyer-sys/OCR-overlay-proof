@@ -1,4 +1,4 @@
-"""One test for each finding of the first outside review (Codex, 2026-12-18) that was fixed."""
+"""One test for each finding of the outside reviews (Codex, 2026-12-18) that was fixed."""
 import json
 import random
 
@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from overlay_proof import check, cli, marks, pages, synth, typefit as tf
+from overlay_proof import check, cli, marks, pages, rulings, synth, typefit as tf
 
 ALTO = '''<?xml version="1.0"?>
 <alto xmlns="http://www.loc.gov/standards/alto/ns-v4#"><Description>{unit}</Description><Layout><Page><PrintSpace>
@@ -233,3 +233,31 @@ def test_rare_sort_is_not_named_as_the_fit(tmp_path):
     rare = ty.count.copy()
     rare[ty.sorts.index('c')] = 1
     assert 'c' not in fits_named(rare)
+
+
+def test_rulings_are_read_as_nfc(tmp_path):
+    """A ruling written by hand in decomposed form reads the same as one the page saves."""
+    R = tmp_path / 'r.jsonl'
+    R.write_text(json.dumps({'page': 'p', 'id': 'l1', 'text': 'α\u0301ρ', 'was': 'ά', 'time': 0}) + '\n',
+                 encoding='utf-8')
+    assert rulings.load(R)[('p', 'l1')]['text'] == 'άρ'
+
+
+def test_drop_reaches_letters_whose_every_neighbour_has_a_mark():
+    """In a word whose letters all carry a mark Unicode cannot compose, a letter can still be dropped."""
+    for seed in range(5):
+        got = check.plant('ȣ͂ȣ͂', 'drop', random.Random(seed))
+        assert got and got[0] == 'ȣ͂' and got[2] == 'ȣ͂->' and check.sorts_in(got[0], got[3]) == [0]
+
+
+def test_a_planted_place_is_counted_as_sorts_in_counts_it():
+    """Text with a decomposed letter (as the marks table can leave it): the span must still name the
+    letters on both sides of the hole."""
+    for seed in range(10):
+        new, i, what, span = check.plant('a\u0301 ȣ͂b', 'drop', random.Random(seed))
+        assert check.sorts_in(new, span), (new, what, span)
+
+
+def test_changed_to_nothing_names_no_sort():
+    assert check.changed('ȣ͂', '') == []
+    assert check.changed('ab', '') == []
