@@ -26,3 +26,13 @@ def test_sparse_page_is_set_at_the_right_size(tmp_path, capsys):
         assert m['planted'].get(k, 0) >= 10, k
         assert m['caught'].get(k, 0) >= .9 * m['planted'][k], (k, m['caught'], m['planted'])
     assert len(m['false']) <= 6, m['false']
+
+
+def test_a_page_with_no_lines_gives_no_columns(tmp_path):
+    """The OCR may find no line on a page (a plate, a blank): the other pages go on."""
+    from PIL import Image
+    blank = tmp_path / 'blank.png'
+    Image.new('L', (400, 600), 255).save(blank)
+    skipped = []
+    assert pages.columns(blank, [], skipped=skipped) == []
+    assert skipped == []

@@ -17,6 +17,34 @@ better than the one the transcription has.
 It compares shapes and knows no language, so it cannot "correct" a misprint the way a reader
 or a language model will. It is meant to sit beside them.
 
+## On a real page
+
+Page 218 of Bonitz's *Index Aristotelicus* (1870), as a language model (GPT-6-Astra) read it
+from the scan, set in Bonitz's type over the scan:
+
+![The model typed πχ 14 where the book has πγ 14: the χ stands in red](docs/bonitz-218-R53.png)
+*πχ 14 for πγ 14.*
+
+![The model typed ἔτȣς where the book has ȣ̔́τως: red and blue part over the word](docs/bonitz-218-R01.png)
+*ἔτȣς for ȣ̔́τως.*
+
+![The model left out a word: the book's ἢ stands in blue alone](docs/bonitz-218-L50.png)
+*A word left out: the book's ἢ shows blue alone.*
+
+![The model typed ἢ where the book has ϗ̀ (καί)](docs/bonitz-218-R08.png)
+*ἢ for ϗ̀ (καί).*
+
+The model's text differs from the book in 22 of the page's 122 lines. The check flagged all
+22, each at the wrong letter or the gap, and left 82 lines unflagged. Of the 113 flags, 47 fell
+on one line whose letters Kraken had placed badly.
+
+How it was run: Kraken, with a model trained on Bonitz, gave the line and letter positions,
+and the model's text went in as rulings. Its spacing in citations and its column letters
+(written raised, as Bonitz prints them) were first changed to the book's; its letters were
+left as it read them. The type was learned in another project from the whole book's corrected
+text, this page with it. That project pools Greek capitals with their Latin twins (one piece
+of type served both), so a copy of the type gives each Greek capital its twin's shape.
+
 ## The easy way
 
 You need no programming. Put your scans in a folder, open a coding agent there (Claude Code or
@@ -185,11 +213,39 @@ its own way (two commas for „, a straight quote for ”) and spaces missing af
 A marks table filled in from the pictures (six rows, and two more added by hand for spacing)
 fixed 15 of these 18, leaving 12 wrong lines of 188, most of them misread letters.
 
+**Other books, this tool.** Three English books, nothing checked by hand: each type learned
+from five page sides read by stock Kraken (CATMuS-Print Large), its raw reading as the text,
+and errors planted in two other page sides. And Bonitz again with this tool: type learned
+from 44 columns, letters placed where the Bonitz Kraken model put them, the corrected text as
+rulings, errors planted in four other columns. Planted errors caught, and flags on lines with
+no planted error:
+
+| book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
+|---|---|---|---|---|---|---|
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 60 in 83 lines |
+| Cherniss, English with Greek | 77 of 81 | 58 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
+| Bonitz | 111 of 111 | 223 of 237 | 212 of 231 | 246 of 246 | 222 of 222 | 139 in 250 lines |
+
+The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek
+that Kraken read as Latin letters. Others, on the pages we looked at, fell on italic, running
+heads and raised note numbers. In Bonitz, of 137 flags at the old threshold, 52 were at the
+first or last letter of a line, mostly where a margin line number (5, 10, 15) stands inside
+the column but the Bonitz model leaves it out of its reading, and 29 were on lines Kraken
+found that no ruling matched.
+
 ## Limits
 
 - Printed type only, one typeface at a time. Not handwriting.
 - It misses letters that differ in a small part: u/n and e/c most often. In Bonitz, whose comma
-  tails are faint, it missed some commas set as stops; in Reiser it caught them all.
+  tails are faint, it missed 14 of 237 stops set for commas.
+- Ink the OCR model left out of a line, such as a margin line number inside the column, is
+  flagged like any missing letter. So is a raised note number read as a plain digit.
+- Letterspaced words need the OCR model's own letter positions. Where the input has none
+  (training files often have none), the tool spreads the letters across the word, and in a
+  letterspaced word they fall out of step.
+- A book in two scripts wants an OCR model that reads both. With a model for one, the overlay
+  flags many words in the other.
 - It does not check spaces, or marks that look the same in the ink but are written
   differently (two commas for „). The marks table handles the second.
 - Italic, small capitals and bold need sorts of their own, and this version has none: it

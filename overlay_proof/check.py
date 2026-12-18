@@ -47,7 +47,10 @@ def plant(text: str, kind: str, rng: random.Random):
         if not ok:
             return None
         i = rng.choice(ok)
-        return text[:i] + text[i + 1:], i, f'{text[i]}->', (max(0, i - 1), i + 1)
+        j = i + 1
+        while j < len(text) and tf._mark(text[j]):           # its marks go with it
+            j += 1
+        return text[:i] + text[j:], i, f'{text[i:j]}->', (max(0, i - 1), i + 1)
     if kind == 'add':
         ok = [i for i in ch if text[i].isalpha()]
         if not ok:
@@ -92,14 +95,11 @@ def sorts_in(text: str, span: tuple[int, int], loose=()) -> list[int]:
     span[0]..span[1] of it."""
     out, k = [], 0
     for n, m in enumerate(re.finditer(r'\S+', tf.nfc(text))):
-        word, i = m.group(), 0
-        while i < len(word):
-            g = next((g for g in tf.LIGATURES if word.startswith(g, i) and n not in loose), word[i])
+        for i, g in tf.word_sorts(m.group(), n not in loose):
             a, b = m.start() + i, m.start() + i + len(g)
             if a < span[1] and b > span[0]:
                 out.append(k)
             k += 1
-            i += len(g)
     return out
 
 

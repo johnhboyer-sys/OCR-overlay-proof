@@ -40,7 +40,7 @@ MIN_SAMPLES = 20                     # a sort seen less often is learned by `ext
 PITCH = 55                           # line pitch, in pixels, that every measure here is set for
 ITAL = 'ⁱ'                           # ends the name of an italic sort: aⁱ is the italic a
 SMALL = 'ˢ'                          # and of a small capital: Aˢ
-BOLD = 'ᵇ'                           # and of a bold letter
+BOLD = 'ᴮ'                           # and of a bold letter: Aᴮ (not ᵇ, which Bonitz prints as a column letter)
 STYLES = ITAL + SMALL + BOLD
 LIGATURES = ('ffi', 'ffl', 'ff', 'fi', 'fl')
 
@@ -49,17 +49,33 @@ def nfc(s: str) -> str:
     return unicodedata.normalize('NFC', s)
 
 
+def _mark(c: str) -> bool:
+    return unicodedata.category(c).startswith('M')
+
+
+def word_sorts(word: str, ligatures: bool = True) -> list[tuple[int, str]]:
+    """The sorts of one word, each with where it starts.  A mark Unicode cannot compose goes with
+    its letter (ȣ͂, ϗ̀): the printer had one sort for them.  A ligature takes no mark, for the mark
+    belongs to its last letter."""
+    out, i = [], 0
+    while i < len(word):
+        s = next((g for g in LIGATURES if ligatures and word.startswith(g, i)
+                  and not _mark(word[i + len(g):i + len(g) + 1] or ' ')), word[i])
+        while i + len(s) < len(word) and _mark(word[i + len(s)]):
+            s += word[i + len(s)]
+        out.append((i, s))
+        i += len(s)
+    return out
+
+
 def split(text: str, loose=()) -> tuple[list[str], list[bool]]:
     """The line's sorts without its spaces, and whether a space stands before each.  In the words
     numbered in `loose` the letters of fi, ff ... stand apart (a word set with wide spaces)."""
     out, gap = [], []
     for n, word in enumerate(nfc(text).split()):
-        i = 0
-        while i < len(word):
-            s = next((g for g in LIGATURES if word.startswith(g, i) and n not in loose), word[i])
+        for i, s in word_sorts(word, n not in loose):
             out.append(s)
             gap.append(i == 0 and len(out) > 1)
-            i += len(s)
     return out, gap
 
 
@@ -144,7 +160,7 @@ def set_text(l: dict, text: str) -> None:
     word = np.cumsum(gap) if len(gap) else []
     it, sc, bd = l.get('it', ()), l.get('sc', {}), l.get('bd', ())
     first = np.r_[True, np.diff(word) > 0] if len(gap) else []
-    ch = [c if not c.isalpha() else c + ITAL if w in it else c + SMALL if w in sc and c.isupper() and not (f and sc[w]) else c + BOLD if w in bd and w not in sc else c
+    ch = [c if not c[0].isalpha() else c + ITAL if w in it else c + SMALL if w in sc and c[0].isupper() and not (f and sc[w]) else c + BOLD if w in bd and w not in sc else c
           for c, w, f in zip(ch, word, first)]
     l.update(text=text, ch=ch, x0=xs, gap=np.array(gap, bool))
 
@@ -587,7 +603,7 @@ def loosen(l: dict, ty: Type, T: np.ndarray) -> None:
     """Try each word that has a ligature with its letters apart, and keep what leaves less ink."""
     words = l['text'].split()
     for n, w in enumerate(words):
-        if not {g for g in split(w)[0] if len(g) > 1} & set(ty.idx):     # none, or not learned yet
+        if not {g for g in split(w)[0] if g in LIGATURES} & set(ty.idx):     # none, or not learned yet
             continue
         was = {k: l[k] for k in ('ch', 'gap', 'x0', 'x', 'xi', 'dy', 'k')}
         loose, before = l.get('loose', frozenset()), misfit(l, T)
@@ -675,7 +691,12 @@ def room(l: dict, ty: Type, i: int, x: int, tr: float) -> np.ndarray:
     return ok
 
 
-DOTTED = ('i', 'i' + ITAL, 'i' + BOLD)
+BELOW = (202, 218, 220, 222, 233)         # combining classes of marks set under a letter
+
+
+def dotted(s: str) -> bool:
+    """An i, in any style, with no mark over it (a mark under it leaves the dot)."""
+    return s[:1] == 'i' and all(c in STYLES or unicodedata.combining(c) in BELOW for c in s[1:])
 
 
 def dots(l: dict, ty: Type) -> np.ndarray:
@@ -688,7 +709,7 @@ def dots(l: dict, ty: Type) -> np.ndarray:
     own, out = _own(l), np.full(len(l['k']), np.nan)
     res = own - render(l, ty.T)
     for i, k in enumerate(l['k']):
-        has = k >= 0 and ty.sorts[k] in DOTTED
+        has = k >= 0 and dotted(ty.sorts[k])
         D = np.clip(ty.T[k][:top], 0, None) if has else roman
         if k < 0 or not has and np.clip(ty.T[k][:top], 0, None).sum() > .1 * D.sum():
             continue
@@ -762,7 +783,7 @@ def score(l: dict, ty: Type) -> dict:
     return {'margin': margin, 'free': free, 'alien': alien, 'held': held, 'other': other, 'loose': loose, 'dot': dots(l, ty), 'tight': tight(l, ty)}
 
 
-SWAP, HELD, LOOSE = 6., .45, 14.
+SWAP, HELD, LOOSE = 4., .45, 14.      # SWAP 4, not 6: Bonitz then catches 223 of 237 stops set for commas, not 200
 ROOM = 7                # pixels a letter may stand off the place its neighbours give it
 DOT = .5                # half a dot: less is none, more is one
 ALIEN = .1              # foreign ink, as a share of the letter: more than a worn letter shows
@@ -781,12 +802,12 @@ def flags(l: dict, s: dict, swap=SWAP, held=HELD, loose=LOOSE,
         elif s['free'][i] > swap:
             kind = 'worn' if s['alien'][i] < ALIEN and s['held'][i] >= held / 2 else 'swap'
             out.append({'kind': kind, 'i': i, 'x': x, 'has': c, 'fits': s['other'][i], 'by': float(s['free'][i])})
-            if kind == 'worn' and ((s['dot'][i] < DOT) if c in DOTTED else (s['dot'][i] > DOT)):
-                out.append({'kind': 'dot', 'i': i, 'x': x, 'has': c, 'fits': '' if c in DOTTED else 'i', 'by': float(s['dot'][i])})
+            if kind == 'worn' and ((s['dot'][i] < DOT) if dotted(c) else (s['dot'][i] > DOT)):
+                out.append({'kind': 'dot', 'i': i, 'x': x, 'has': c, 'fits': '' if dotted(c) else 'i', 'by': float(s['dot'][i])})
         elif s['held'][i] < held:
             out.append({'kind': 'extra', 'i': i, 'x': x, 'has': c, 'fits': '', 'by': float(1 - s['held'][i])})
-        elif (s['dot'][i] < DOT) if c in DOTTED else (s['dot'][i] > DOT):
-            out.append({'kind': 'dot', 'i': i, 'x': x, 'has': c, 'fits': '' if c in DOTTED else 'i', 'by': float(s['dot'][i])})
+        elif (s['dot'][i] < DOT) if dotted(c) else (s['dot'][i] > DOT):
+            out.append({'kind': 'dot', 'i': i, 'x': x, 'has': c, 'fits': '' if dotted(c) else 'i', 'by': float(s['dot'][i])})
     marked = {f['i'] for f in out if f['kind'] not in ('unseen', 'worn')}
     for i, short in s['tight']:
         if not marked & {i, i + 1}:

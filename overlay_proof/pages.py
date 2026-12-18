@@ -227,21 +227,62 @@ def letter_height(image: Path, lines: list[dict]) -> float:
         x0, y0, x1, y1 = (int(v) for v in l['box'])
         if x1 - x0 < 20 or y1 <= y0:
             continue
-        prof = g[max(0, y0 - 8):y1 + 8, max(0, x0):x1].mean(1)
+        top = max(0, y0 - 8)
+        prof = g[top:y1 + 8, max(0, x0):x1].mean(1)
         prof = prof - np.percentile(prof, 10)
-        if prof.max() <= 0:
+        lo, hi = max(0, y0) - top, y1 - top             # the line's own rows within `prof`
+        own = prof[lo:hi]                               # the rows around may hold a neighbour's darker foot
+        if not len(own) or own.max() <= 0:
             continue
-        half = .5 * prof.max()
-        a = b = int(prof.argmax())
-        while a > 0 and prof[a - 1] > half:
-            a -= 1
-        while b < len(prof) - 1 and prof[b + 1] > half:
-            b += 1
+        half, floor = .5 * own.max(), .25 * own.max()
+        a = b = lo + int(own.argmax())
+        # out to the last row darker than half; inside the box, across rows that keep above a
+        # quarter (in a black-and-white scan the stems between the serif rows can fall under
+        # half), outside it only across rows darker than half, so as not to run into a neighbour
+        j = a
+        while j > 0 and prof[j - 1] > (floor if j - 1 >= lo else half):
+            j -= 1
+            a = j if prof[j] > half else a
+        j = b
+        while j < len(prof) - 1 and prof[j + 1] > (floor if j + 1 < hi else half):
+            j += 1
+            b = j if prof[j] > half else b
         # the crossings to a fraction of a row, so that pages of one book agree closely
         fa = (prof[a] - half) / max(prof[a] - prof[a - 1], 1e-6) if a > 0 else 0
         fb = (prof[b] - half) / max(prof[b] - prof[b + 1], 1e-6) if b < len(prof) - 1 else 0
         hs.append(b - a + 1 + min(fa, 1) + min(fb, 1) - 1)
     return float(np.median(hs)) if hs else float('nan')
+
+
+def sizes(lines: list[dict], least: int = 4, step: float = .12) -> list[list[dict]]:
+    """The lines of one block, parted where the type changes size: a run set at one pitch over a
+    run at another, as a page of text over its notes.  Each part has `least` lines or more, and
+    their pitches differ by more than `step`; a block in one size comes back whole."""
+    ls = sorted(lines, key=lambda l: l['box'][1] + l['box'][3])
+    g = np.diff([(l['box'][1] + l['box'][3]) / 2 for l in ls])
+    best = None
+    for k in range(least, len(ls) - least + 1):          # part before line k; g[k - 1] spans the two
+        a, b = float(np.median(g[:k - 1])), float(np.median(g[k:]))
+        if min(a, b) > 0 and max(a, b) / min(a, b) > 1 + step:
+            cost = np.abs(g[:k - 1] - a).sum() + np.abs(g[k:] - b).sum()
+            if best is None or cost < best[0]:
+                best = (cost, k)
+    if best is None:
+        return [ls]
+    return sizes(ls[:best[1]], least, step) + sizes(ls[best[1]:], least, step)
+
+
+def part_scales(image: Path, parts: list[list[dict]], ratio: float | None = None) -> list[float]:
+    """The scale of each part of a block: the largest part set at its line pitch, as a page is;
+    the others by their letters against its letters, so that lines set wider apart keep the
+    text's size and notes in smaller type come out at it."""
+    main = max(parts, key=len)
+    s, x = tf.PITCH / body(image, main, ratio), letter_height(image, main)
+    out = []
+    for p in parts:
+        h = letter_height(image, p)
+        out.append(s * x / h if np.isfinite(x) and np.isfinite(h) and h > 0 else s)
+    return out
 
 
 BODY = 2.2      # line pitch over letter height when the book gives none (Reiser: 29 over 13.5)
@@ -374,19 +415,26 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
     one in a block of fewer than `least` lines."""
     skip = (lambda l, why: skipped.append({'page': name, 'id': l['id'], 'why': why, 'read': l['read'],
                                             'text': l['text']})) if skipped is not None else (lambda l, why: None)
+    if not lines:                                      # the OCR found none (a plate, a blank page)
+        return []
     from PIL import Image
     im = Image.open(image).convert('L')
-    if scale is None:
-        scale = tf.PITCH / body(image, lines, ratio)
+    page = scale if scale is not None else tf.PITCH / body(image, lines, ratio)
     out = []
     blocks = {}
     for l in lines:
         blocks.setdefault(l['block'], []).append(l)
+    parts = []
     for b, ls in blocks.items():
         if len(ls) < least:
             for l in ls:
                 skip(l, f'block of {len(ls)} line{"s" * (len(ls) > 1)}')
             continue
+        sz = sizes(ls) if scale is None else [ls]
+        # a block in two sizes (text over notes): each part set at its own size
+        parts += [(b, ls, page)] if len(sz) == 1 else \
+            [(f'{b}~{n}', p, s) for n, (p, s) in enumerate(zip(sz, part_scales(image, sz, ratio)))]
+    for b, ls, scale in parts:
         ls = sorted(ls, key=lambda l: l['box'][1])
         m = 1.3 * tf.PITCH / scale                     # room above the first line and below the last
         x0 = max(0, int(min(l['box'][0] for l in ls) - m / 2))
