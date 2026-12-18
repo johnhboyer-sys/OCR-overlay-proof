@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.10", "3.12"]
+        include:
+          - os: ubuntu-latest
+            venv_bin: .venv/bin
+          - os: macos-latest
+            venv_bin: .venv/bin
+          - os: windows-latest
+            venv_bin: .venv/Scripts
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install (as AGENTS.md says)
+        run: |
+          python -m venv .venv
+          ${{ matrix.venv_bin }}/python -m pip install .
+      - name: overlay-proof --help
+        run: ${{ matrix.venv_bin }}/overlay-proof --help
+      - name: Tests
+        run: |
+          ${{ matrix.venv_bin }}/python -m pip install pytest
+          ${{ matrix.venv_bin }}/python -m pytest tests -q
