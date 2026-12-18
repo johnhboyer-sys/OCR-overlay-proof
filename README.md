@@ -96,9 +96,21 @@ lines still in the OCR's own reading are changed.
 it saw. Look at it before trusting the type. Letters seen fewer than five times are drawn but
 not used to judge.
 
-`check` writes `overlay/index.html` (one line per card; hold the space bar or press `o` to see
-the scan alone) and `overlay/flags.tsv`. The overlay page marks nothing, so that a person
-reading it is not steered. Add `--show-flags` to list the program's own flags under each line.
+`check` writes `overlay/index.html` (one line per card; the "Show scan only" button switches
+every line to the plain scan and back, and a click on a picture switches that line alone; a
+yellow band marks each letter the type has no picture of, and the line's label names it) and `overlay/flags.tsv`. The page is one file, pictures and all, so you can send
+it to someone who has never used the tool: they open it in a browser, correct lines by typing in
+them, tick each page they have read through, and press "Save corrections", which gives them a
+`corrections.jsonl` to send back. The page marks nothing, so that a person reading it is not
+steered. Add `--show-flags` to list the program's own flags under each line.
+
+`overlay-proof score PAGES --type type.npz --rulings corrections.jsonl` counts the program's
+flags against what the person corrected: each place they changed is caught if a flag falls
+near it, and any other flag on a line they ruled is false. Give it the same `--marks`,
+`--columns` and `--scale` as the `check` that made the page, and make that page without `--rulings`: a ruling
+counts only where the line still reads as it did on the page. Use pages the type was not learned
+from, and the corrections of someone who read without `--show-flags`. Unlike `measure`, which
+plants made-up errors, this scores the OCR's real ones.
 
 `overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
 
@@ -144,10 +156,11 @@ care.
 
 Corrections go in a rulings file, one JSON line per corrected line:
 `{"page": "p012", "id": "LINE ID", "text": "the line as printed"}`. Give `--rulings
-rulings.jsonl` to `learn` and `check` to put them in place. The overlay page shows the lines
-but does not yet take corrections: write them in the file, or have a coding agent write them
-(see "The easy way"). `overlay-proof export PAGES --rulings rulings.jsonl --out gt` writes every
-line of pages you have read through as an image with its text beside it, the form Kraken's
+rulings.jsonl` to `learn` and `check` to put them in place. The overlay page writes this file
+for you ("Save corrections"); add what it gives to the end of your rulings file
+(`cat corrections.jsonl >> rulings.jsonl`), since the last ruling for a line stands. You can
+also write the file by hand, or have a coding agent write it (see "The easy way").
+`overlay-proof export PAGES --rulings rulings.jsonl --out gt` writes every line of pages you have read through as an image with its text beside it, the form Kraken's
 trainer reads with `ketos train -f path`.
 
 Lines the tool cannot set (a block of one or two lines, a line with no text) are listed in

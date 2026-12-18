@@ -6,7 +6,6 @@ Taken from the Bonitz overlay page (bonitz-text, `bonitz_pipeline/overlay_review
 from __future__ import annotations
 
 import html
-import re
 from pathlib import Path
 
 import numpy as np
@@ -23,20 +22,34 @@ def laid_over(ink, type_, other=None):
     return grey * (1 - a * (1 - np.array([0, .35, 1.]))) * (1 - b * (1 - np.array([1., .05, .05])))
 
 
+YELLOW = np.array([1., .93, .55])
+
+
+def unlearned(l: dict) -> list[int]:
+    """The letters of the line the type has no picture of, because the pages it learned from never
+    had them.  A letter seen fewer than MIN_CHECK times is drawn, so the reader can judge it by eye,
+    and is left out."""
+    return [i for i, k in enumerate(l['k']) if k < 0]
+
+
 def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
-    """The ink, the type, and the two together, as RGB arrays (0 to 1) of one size."""
+    """The ink, the type, and the two together, as RGB arrays (0 to 1) of one size.  In the two
+    together, a yellow band lies behind each letter the type has no picture of, so its blue is not
+    taken for an error."""
     lo, hi = l.get('edge', (tf.PAD, l['P'].shape[1] - tf.PAD))
     cut = slice(max(0, lo - 20), min(l['P'].shape[1], hi + 20))
     a = l['P'][tf.EDGE:-tf.EDGE, cut]
     b = np.clip(tf.render(l, ty.T)[tf.EDGE:-tf.EDGE, cut], 0, 1)
     own = tf._own(l)[tf.EDGE:-tf.EDGE, cut]
     grey = lambda x: np.repeat((1 - x)[..., None], 3, 2)
-    return {'ink': grey(a), 'type': grey(b), 'both': laid_over(own, b, a - own)}
-
-
-def save(im: np.ndarray, path: Path) -> None:
-    from PIL import Image
-    Image.fromarray(np.uint8(255 * np.clip(im, 0, 1))).save(path)
+    both = laid_over(own, b, a - own)
+    xi, half = np.asarray(l['xi']) - cut.start, int(.3 * tf.H)
+    for i in unlearned(l):
+        x = xi[i]
+        lft = (xi[i - 1] + x) // 2 if i and x - xi[i - 1] < 2 * half else x - half
+        rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and xi[i + 1] - x < 2 * half else x + half
+        both[:, max(0, lft):max(0, rgt)] *= YELLOW
+    return {'ink': grey(a), 'type': grey(b), 'both': both}
 
 
 def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
@@ -56,56 +69,160 @@ def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
     im.save(path)
 
 
+
+
+def png_data(im: np.ndarray, colours: int = 32) -> str:
+    """The picture as a data: address, so the page needs no folder of images beside it.  Grey
+    pictures are kept grey and coloured ones cut to a few colours: the page then weighs a
+    third as much, and the eye sees no change."""
+    import base64
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    pic = Image.fromarray(np.uint8(255 * np.clip(im, 0, 1)))
+    pic = pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6 else pic.quantize(colours)
+    pic.save(b, format='PNG', optimize=True)
+    return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode('ascii')
+
+
 PAGE = '''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
 body{{font:16px/1.5 Georgia,serif;margin:0 auto;max-width:1400px;padding:1rem;color:#111;background:#fafaf7}}
-header{{position:sticky;top:0;background:#fafaf7;padding:.5rem 0;border-bottom:1px solid #ccc;z-index:1}}
-.key b.scan{{color:#1a5ae0}} .key b.ours{{color:#d01010}}
+header{{position:sticky;top:0;background:#fafaf7;padding:.5rem 0;border-bottom:1px solid #ccc;z-index:1;
+  display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}}
+header .title{{font-weight:bold}} #count{{color:#555;font-size:14px}}
+.seg{{display:inline-flex}} .seg button{{border:1px solid #888;background:#fff;margin:0}}
+.seg button:first-child{{border-radius:4px 0 0 4px}} .seg button:last-child{{border-radius:0 4px 4px 0;border-left:0}}
+.seg button[aria-pressed="true"]{{background:#1a5ae0;color:#fff;border-color:#1a5ae0}}
+.scan{{color:#1a5ae0}} .ours{{color:#d01010}} .unl{{background:#ffed8c;padding:0 .2em}}
+.how{{max-width:60rem;color:#333}}
+h2.pg{{font-size:1.1rem;margin:2rem 0 .5rem;border-bottom:2px solid #999}} h2.pg label{{font-weight:normal;font-size:.95rem;margin-left:1rem}}
 .line{{margin:1.2rem 0;padding-bottom:.8rem;border-bottom:1px solid #e4e4e4}}
 .id{{font:12px monospace;color:#777}}
 .pic{{overflow-x:auto}} .pic img{{display:block;max-width:none;height:{height}px}}
-.pic img.alt{{display:none}} body.flip .pic img.both{{display:none}} body.flip .pic img.alt{{display:block}}
-.text{{font:18px/1.4 Georgia,serif;margin:.3rem 0}}
+.pic{{cursor:pointer}} .pic img.alt{{display:none}}
+body.flip .line:not(.flip) .pic img.both, body:not(.flip) .line.flip .pic img.both{{display:none}}
+body.flip .line:not(.flip) .pic img.alt, body:not(.flip) .line.flip .pic img.alt{{display:block}}
+body:not(.flip) .line.flip .id::after{{content:" · scan only";color:#1a5ae0}} body.flip .line.flip .id::after{{content:" · overlay";color:#d01010}}
+input.text{{font:18px/1.4 Georgia,serif;margin:.3rem 0;width:100%;box-sizing:border-box;border:1px solid transparent;background:transparent;padding:.1rem .2rem}}
+input.text:hover,input.text:focus{{border-color:#bbb;background:#fff}}
+.line.changed input.text{{background:#fff6d6;border-color:#d9b44a}}
 .flags{{font:13px monospace;color:#a33}} .flags:empty{{display:none}}
 button{{font:14px Georgia,serif;padding:.3rem .7rem}}
+@media (max-width:600px){{header .title{{display:none}} header{{gap:.3rem .5rem}} button{{font-size:13px;padding:.25rem .45rem}} #count{{font-size:12px}}}}
 </style></head><body>
-<header><b>{title}</b> · <span class="key"><b class="scan">blue</b> = scan, <b class="ours">red</b> = text, black = match.
-Any colour left is a difference.</span> <button onclick="document.body.classList.toggle('flip')">scan alone (o)</button>
+<header><span class="title">{title}</span>
+<span class="seg"><button id="overlay" aria-pressed="true">Show overlay</button><button id="scan" aria-pressed="false">Show scan only</button></span>
+<button id="save">Save corrections</button> <span id="count"></span>
 {flagnote}</header>
+<p class="how">Each line of the book is shown twice: the scan and the text laid over each other, then the text alone.
+Where they agree the letters are black; where they disagree you will see <b class="scan">blue</b> (only in the
+scan) or <b class="ours">red</b> (only in the text). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
+every line (or press <kbd>o</kbd>, or hold the space bar); tap or click a picture to switch that line alone.
+A <span class="unl">yellow</span> band marks a letter the tool has not learned yet (the pages it learned from never
+had it), so it shows only in blue: check it by eye. The line's label names such letters. To fix a line, click its text
+and type. Tick "read through" when you have read every line of a page, even if nothing on it needed fixing.
+Your work is kept in this browser as you go. When you are done, press <b>Save corrections</b> and send the file
+it gives you (<code>corrections.jsonl</code>) back to whoever sent you this page.</p>
 {body}
 <script>
-document.addEventListener('keydown', e => {{
-  if (e.key === 'o') document.body.classList.toggle('flip');
-  if (e.key === ' ' && !e.repeat) {{ document.body.classList.add('flip'); e.preventDefault(); }}
+const KEY = 'overlay-proof|' + document.title + '|';
+const norm = s => s.trim().normalize('NFC');
+const mem = new Map(), store = (() => {{ try {{ localStorage.getItem(KEY); return localStorage; }} catch (e) {{ return null; }} }})();
+const get = k => mem.has(k) ? mem.get(k) : (store ? store.getItem(k) : null);
+const put = (k, v) => {{ mem.set(k, v); try {{ if (store) v === null ? store.removeItem(k) : store.setItem(k, v); }} catch (e) {{}} }};
+const hash = s => {{                     // cyrb53: work is kept against the text it was done on
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {{ const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }}
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}};
+const cards = [...document.querySelectorAll('.line')];
+const boxes = [...document.querySelectorAll('input.read')];
+function mark(card) {{
+  card.classList.toggle('changed', norm(card.querySelector('input.text').value) !== norm(card.dataset.was));
+}}
+function count() {{
+  const n = cards.filter(c => c.classList.contains('changed')).length, r = boxes.filter(b => b.checked).length;
+  document.getElementById('count').textContent = n + (n === 1 ? ' line' : ' lines') + ' changed, ' + r + ' of ' + boxes.length + (boxes.length === 1 ? ' page' : ' pages') + ' read through';
+}}
+for (const c of cards) {{
+  const box = c.querySelector('input.text'), k = KEY + c.dataset.page + '|' + c.dataset.id + '|' + hash(c.dataset.was);
+  if (get(k) !== null) box.value = get(k);
+  mark(c);
+  box.addEventListener('input', () => {{
+    put(k, norm(box.value) === norm(c.dataset.was) ? null : box.value);
+    mark(c); count();
+  }});
+}}
+for (const b of boxes) {{
+  const k = KEY + 'read|' + b.dataset.page + '|' + hash(cards.filter(c => c.dataset.page === b.dataset.page).map(c => c.dataset.was).join('\\n'));
+  b.checked = get(k) === '1';
+  b.addEventListener('change', () => {{ put(k, b.checked ? '1' : null); count(); }});
+}}
+count();
+document.getElementById('save').addEventListener('click', () => {{
+  const read = new Set(boxes.filter(b => b.checked).map(b => b.dataset.page)), time = Math.round(Date.now() / 1000);
+  const rows = cards.filter(c => c.classList.contains('changed') || read.has(c.dataset.page)).map(c => JSON.stringify(
+    {{page: c.dataset.page, id: c.dataset.id, text: norm(c.querySelector('input.text').value), was: c.dataset.was, time}}));
+  if (!rows.length) {{ alert('Nothing to save yet: no line is changed and no page is ticked as read through.'); return; }}
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\\n') + '\\n'], {{type: 'application/json'}}));
+  a.download = 'corrections.jsonl';
+  a.click();
 }});
-document.addEventListener('keyup', e => {{ if (e.key === ' ') document.body.classList.remove('flip'); }});
+const [overlay, scan] = ['overlay', 'scan'].map(id => document.getElementById(id));
+function flip(on) {{
+  document.body.classList.toggle('flip', on);
+  scan.setAttribute('aria-pressed', on);
+  overlay.setAttribute('aria-pressed', !on);
+}}
+overlay.addEventListener('click', () => flip(false));
+scan.addEventListener('click', () => flip(true));
+for (const pic of document.querySelectorAll('.pic')) pic.addEventListener('click', () => pic.parentElement.classList.toggle('flip'));
+let held = false;                        // the space bar shows the scan alone while held, outside the text boxes
+document.addEventListener('keydown', e => {{
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'o') flip(!document.body.classList.contains('flip'));
+  if (e.key === ' ' && !e.repeat) {{ held = true; flip(true); e.preventDefault(); }}
+}});
+document.addEventListener('keyup', e => {{ if (e.key === ' ' && held) {{ held = false; flip(false); }} }});
 </script></body></html>
 '''
 
 
 def page(columns: list[tuple[list[dict], tf.Type]], out: Path, title: str, show_flags: bool = False,
          flags=None) -> Path:
-    """One HTML page, a card a line: the overlay, then the text.  Hold space (or press o) for the scan
-    alone.  With `show_flags`, each card lists the program's own flags beneath it; leave them off
-    while a person reads, so the two readings stay independent."""
+    """One HTML file, pictures and all, a card a line: the overlay, then the text in a box the reader
+    can correct.  'Show scan only' (or o, or holding space) shows every scan alone; a click on a
+    picture, that line's alone.  'Save corrections' downloads the changed
+    lines, and every line of pages ticked as read through, as a rulings file (see rulings.py).  With
+    `show_flags`, each card lists the program's own flags beneath it; leave them off while a person
+    reads, so the two readings stay independent."""
     out.mkdir(parents=True, exist_ok=True)
-    (out / 'img').mkdir(exist_ok=True)
-    cards = []
+    cards, seen = [], {}
     for col, here in columns:
         for l in col:
-            stem = re.sub(r'[^\w.-]', '_', f"{l.get('page', '')}-{l['id']}".strip('-'))   # Windows refuses : ? * and the like
+            pg = l.get('page', '')
+            seen[pg] = seen.get(pg, 0) + 1
+            if seen[pg] == 1:
+                cards.append(f'<h2 class="pg">{html.escape(pg)} <label><input type="checkbox" class="read" '
+                             f'data-page="{html.escape(pg)}"> read through</label></h2>')
             ims = line_images(l, here)
-            save(ims['both'], out / 'img' / f'{stem}-both.png')
-            save(ims['ink'], out / 'img' / f'{stem}-ink.png')
+            new = list(dict.fromkeys(l['ch'][i] for i in unlearned(l)))
+            label = f'line {seen[pg]}' + (f'<span class="unl"> · not learned yet: {html.escape(" ".join(new))}</span>' if new else '')
             F = ''
             if show_flags and flags is not None:
                 F = '; '.join(f"{f['kind']} {f['has']}" + (f"→{f['fits']}" if f['fits'] else '') for f in flags(l, here))
-            cards.append(f'<div class="line"><div class="id">{html.escape(stem)}</div>'
-                         f'<div class="pic"><img class="both" src="img/{stem}-both.png" alt="">'
-                         f'<img class="alt" src="img/{stem}-ink.png" alt=""></div>'
-                         f'<div class="text">{html.escape(l["text"])}</div><div class="flags">{html.escape(F)}</div></div>')
+            cards.append(f'<div class="line" data-page="{html.escape(pg)}" data-id="{html.escape(l["id"])}" '
+                         f'data-was="{html.escape(l["text"])}"><div class="id" title="{html.escape(l["id"])}">{label}</div>'
+                         f'<div class="pic"><img class="both" src="{png_data(ims["both"])}" alt="">'
+                         f'<img class="alt" src="{png_data(ims["ink"])}" alt=""></div>'
+                         f'<input class="text" value="{html.escape(l["text"])}" spellcheck="false" autocomplete="off">'
+                         f'<div class="flags">{html.escape(F)}</div></div>')
     note = 'The program\'s own flags are listed under each line.' if show_flags else ''
     path = out / 'index.html'
     path.write_text(PAGE.format(title=html.escape(title), body='\n'.join(cards), height=tf.H,

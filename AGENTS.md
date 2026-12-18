@@ -86,13 +86,21 @@ overlay-proof check PAGES --type type.npz --marks marks/marks.tsv --out overlay 
 
 Open `overlay/index.html` for the person, or tell them where it is. Tell them how to read it:
 the scan is blue, the transcription is red, and where they agree the ink is dark; color shows a
-difference. Holding the space bar shows the scan alone.
+difference. The "Show scan only" button at the top shows the plain scan; a click on a picture
+switches that line alone. The page is one file they can also
+send to someone else to read: that reader types corrections into the lines, ticks the pages
+they read through, and presses "Save corrections" for a `corrections.jsonl` to send back.
 
 Never check a page with a type learned from that same page's uncorrected text.
 
 ## 7. Corrections
 
-The person decides every reading. They will tell you corrections in chat ("p. 12, line 4:
+The person decides every reading. If they give you a `corrections.jsonl` saved from the
+overlay page, add it to the end of `rulings.jsonl` (`cat corrections.jsonl >> rulings.jsonl`).
+To see how well the flags did against what they corrected, run
+`overlay-proof score PAGES --type type.npz --rulings corrections.jsonl --json` with the same
+`--marks`, `--columns` and `--scale` as the `check` that made the page. Only a page made without
+`--rulings` can be scored this way: a line whose text a ruling had changed counts as stale. Otherwise they will tell you corrections in chat ("p. 12, line 4:
 æque, not aque"). You may point to a place (the flags are in `overlay/flags.tsv`) and say what
 you see, but write a correction only when they approve it.
 Write each as one line of `rulings.jsonl`, and give `--rulings rulings.jsonl` to `learn` and
