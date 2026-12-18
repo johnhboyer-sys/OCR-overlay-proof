@@ -119,3 +119,38 @@ def test_columns_sets_text_and_notes_each_at_its_size(tmp_path, monkeypatch):
     scale = {n: [(r['box'][1] - r['box'][0]) / h for r in rows] for n, h in (('b~0', 32), ('b~1', 28)) for rows in [seen[n]]}
     assert abs(np.median(scale['b~0']) - tf.PITCH / 50) < .03
     assert abs(np.median(scale['b~1']) / np.median(scale['b~0']) - 20 / 16) < .05
+
+
+def test_ink_of_a_line_beside_this_one_is_not_this_ones(tmp_path):
+    """A page number and its running head are two lines on one baseline, in one block: the
+    head's letters must not show in the number's strip as ink the number does not account for."""
+    from overlay_proof import typefit as tf
+    a = np.full((260, 900), 255, np.uint8)
+    for x0 in (60, 560):                                  # two words of upright bars on one baseline
+        for x in range(x0, x0 + 90, 15):
+            a[100:134, x:x + 4] = 0
+    for y in (20, 180):                                   # a line over and one under, to give a pitch
+        for x in range(60, 150, 15):
+            a[y:y + 34, x:x + 4] = 0
+    img = tmp_path / 'p.png'
+    Image.fromarray(a).save(img)
+    mk = lambda i, x0, x1, y0: {'id': i, 'block': 'b', 'box': [x0, y0, x1, y0 + 34], 'read': 'hhhhhh', 'text': 'hhhhhh', 'use': True,
+                                'x': [[x0 + 15 * c, x0 + 15 * c + 8] for c in range(6)]}
+    col = pages.columns(img, [mk('top', 60, 150, 20), mk('left', 60, 150, 100), mk('right', 560, 650, 100), mk('low', 60, 150, 180)], scale=1.0)[0]
+    left = next(l for l in col if l['id'] == 'left')
+    right_of_left = left['P'][:, tf.PAD + 480:tf.PAD + 720]        # where the other line stands
+    assert right_of_left.sum() == 0
+    assert left['P'][:, tf.PAD + 50:tf.PAD + 150].sum() > 0        # its own ink is there
+
+
+def test_a_line_touching_this_one_is_not_beside_it():
+    mk = lambda a, b: {'box': (a, 100, b, 140)}
+    l, near, far = mk(100, 150), mk(150, 190), mk(200, 240)
+    assert pages.beside(l, [l, near, far]) == [far]
+
+
+def test_a_neighbour_at_a_small_scale_is_clear_by_more_than_the_mask():
+    mk = lambda a, b: {'box': (a, 100, b, 140)}
+    l, near = mk(100, 150), mk(160, 190)
+    assert pages.beside(l, [l, near], scale=1.) == [near]
+    assert pages.beside(l, [l, near], scale=.25) == []      # 10 scan px is 2.5 enlarged ones: the mask would reach l

@@ -42,6 +42,8 @@ ITAL = 'ⁱ'                           # ends the name of an italic sort: aⁱ i
 SMALL = 'ˢ'                          # and of a small capital: Aˢ
 BOLD = 'ᴮ'                           # and of a bold letter: Aᴮ (not ᵇ, which Bonitz prints as a column letter)
 STYLES = ITAL + SMALL + BOLD
+STYLED_MIN = 20                      # a styled sort seen fewer times than this is "thin": too blurry to judge by
+RAISED = '↑'                         # and of a raised numeral or mark: 2↑ (a note number); no letter has it
 LIGATURES = ('ffi', 'ffl', 'ff', 'fi', 'fl')
 
 
@@ -133,12 +135,107 @@ def cut_lines(gray: np.ndarray, lines: list[dict], name: str = '') -> list[dict]
             return np.where((y >= 0) & (y < gray.shape[0]), ink[np.clip(y, 0, gray.shape[0] - 1), xi], 0)
         strip = (1 - f) * row(y0) + f * row(y0 + 1)
         strip[:, (X < 0) | (X >= gray.shape[1])] = 0
+        for a, b in r.get('mask', ()):           # ink of another line standing on this line's baseline
+            strip[:, (X >= int(a) - 4) & (X <= int(b) + 4)] = 0
         got = [(c, x) for c, x in zip(nfc(r['read']), r['gx']) if not c.isspace()]
+        words, k = [], 0                         # the OCR's words, as runs of `got`
+        for w in nfc(r['read']).split():
+            words.append((k, k + len(w)))
+            k += len(w)
         out.append({'id': r['id'], 'col': name, 'n': n + 1, 'read': ''.join(c for c, _ in got), 'use': r.get('use', False),
-                    'gx': np.array([x for _, x in got], float) + PAD, 'base': base,
+                    'gx': np.array([x for _, x in got], float) + PAD, 'base': base, 'words': words,
                     'P': np.pad(strip, ((EDGE, EDGE), (0, 0))).astype(np.float32)})
-        set_text(out[-1], r['text'])
+    margins(out)
+    styled(out)
+    for l, r in zip(out, lines):
+        set_text(l, r['text'])
     return out
+
+
+MARGIN_W = 70        # a margin number is a blob of ink no wider than this (two digits)
+MARGIN_AT = 15       # lines whose blobs stand this near one another's place are numbers in a column
+MARGIN_LINES = 3     # and there must be this many of them: a lone blob may be a word the OCR left out
+
+
+def margins(column: list[dict]) -> None:
+    """Take out of the strips the line numbers that stand in the margin inside the crop: a blob of
+    ink no wider than two digits, a letter's width or more past a line's first or last letter the
+    OCR read, standing at the same place on at least MARGIN_LINES lines of the column.  The OCR
+    model leaves them out of its reading, so the ink would be flagged as missing letters."""
+    found = {'L': [], 'R': []}
+    for l in column:
+        if not len(l['gx']):
+            continue
+        ink = l['P'][EDGE + 8:EDGE + UP + 12].sum(0) > .8
+        runs, i, w = [], 0, len(ink)
+        while i < w:
+            if ink[i]:
+                j = i
+                while j < w and (ink[j] or ink[j:j + 10].any()):       # a gap of 9 columns or fewer is inside a blob
+                    j += 1
+                runs.append((i, j))
+                i = j
+            else:
+                i += 1
+        first, last = float(l['gx'][0]), float(l['gx'][-1])
+        for side, out in (('L', [r for r in runs if r[1] < first - 20]), ('R', [r for r in runs if r[0] > last + 20])):
+            if out and len(out) <= 2 and all(b - a <= MARGIN_W for a, b in out):       # a line with ink strewn past its reading is cut short, not numbered
+                found[side] += [(l, a, b) for a, b in out]
+    for blobs in found.values():
+        for l, a, b in blobs:
+            if len({id(m) for m, c, d in blobs if abs((a + b) / 2 - (c + d) / 2) <= MARGIN_AT}) >= MARGIN_LINES:
+                l['P'][:, max(0, a - 3):b + 3] = 0
+
+
+def _shears(P: np.ndarray) -> np.ndarray:
+    """For each slant in LEANS, how sharp the strip's upright edges stand once it is sheared by
+    that slant: (len(LEANS), width - 1), squared steps of the column sums."""
+    h, w = P.shape
+    y, x = np.arange(h)[:, None], np.arange(w)[None]
+    return np.stack([np.diff(P[y, np.clip(np.round(x + s * (h / 2 - y)).astype(int), 0, w - 1)].sum(0)) ** 2
+                     for s in LEANS])
+
+
+LEAN_OVER = .2           # a word is italic if its strokes lean this much more than the column's usual
+LEAN_SHARP = 1.3         # and stand this much sharper at that slant than upright
+LEAN_BODY = .1           # but not in a column whose usual word already leans this much: a slanted body has no italic
+DIAGONAL = set('vwxyzkVWXYZKAMN7')       # strokes that lean in roman type too
+RAISED_BY = 12           # a numeral whose ink ends this many rows over the baseline is raised
+
+
+def styled(column: list[dict]) -> None:
+    """Mark in each line (`ital`, `raised`: one flag for each character of its reading) the italic
+    words, found by the slant of their strokes, and the raised numerals (note numbers), by how far
+    over the baseline their ink ends.  A roman word of diagonal strokes (we, Way, 27) leans too, so
+    a word mostly of them is left alone: it is judged as roman, as before.  A word is italic when its
+    strokes lean LEAN_OVER more than those of the column's usual word (a column set wholly in italic,
+    or in any slanted type such as Bonitz's Greek, has none)."""
+    seen = []
+    for l in column:
+        P = l['P'][EDGE:-EDGE]
+        n, wide = len(l['read']), P.shape[1]
+        l['ital'], l['raised'] = np.zeros(n, bool), np.zeros(n, bool)
+        words = [(a, b) for a, b in l.get('words', ()) if len(l['gx'][a:b]) and sum(c.isalpha() for c in l['read'][a:b]) >= 2]
+        v = _shears(P) if words else None
+        for a, b in words:
+            x, w = l['gx'][a:b], l['read'][a:b]
+            lo = min(max(0, int(x.min()) - 12), wide - 1)
+            hi = min(max(lo + 1, int(x.max()) + 12), wide - 1)
+            at = v[:, lo:hi].sum(1)
+            diagonal = sum(c in DIAGONAL for c in w if c.isalnum()) >= .4 * sum(c.isalnum() for c in w)
+            seen.append((l, a, b, float(LEANS[int(at.argmax())]), float(at.max() / max(at[int(np.abs(LEANS).argmin())], 1e-6)),
+                         diagonal))
+        for i, (c, x) in enumerate(zip(l['read'], l['gx'])):
+            if c.isdigit() or c in '°*':                 # a core of the numeral, so a neighbour's stem is not in it
+                lo = min(max(0, int(x) - 5), wide - 1)
+                ink = P[:UP + 11, lo:max(lo + 1, int(x) + 6)].sum(1)
+                rows = np.flatnonzero(ink > 1.0)
+                l['raised'][i] = len(rows) > 0 and rows.max() <= UP - RAISED_BY
+    usual = [s[3] for s in seen if not s[5] and sum(c.isalpha() for c in s[0]['read'][s[1]:s[2]]) >= 4]
+    ref = float(np.median(usual)) if usual else 0.
+    for l, a, b, best, sharp, diagonal in seen:
+        if ref <= LEAN_BODY and not diagonal and best - ref >= LEAN_OVER and sharp >= LEAN_SHARP:
+            l['ital'][a:b] = True
 
 
 def set_text(l: dict, text: str) -> None:
@@ -146,9 +243,15 @@ def set_text(l: dict, text: str) -> None:
     ch, gap = split(text, l.get('loose', ()))
     s = ''.join(ch)
     xs = np.full(len(s), np.nan)
-    for a, b, n in difflib.SequenceMatcher(None, l['read'], s, autojunk=False).get_matching_blocks():
+    src = np.full(len(s), -1)            # the character of the reading each of text's stands for
+    sm = difflib.SequenceMatcher(None, l['read'], s, autojunk=False)
+    for a, b, n in sm.get_matching_blocks():
         xs[b:b + n] = l['gx'][a:a + n]
-    xs = xs[np.cumsum([0] + [len(c) for c in ch[:-1]])]      # a sort stands where its letter does
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag in ('equal', 'replace'):       # a letter put for another has the other's style
+            src[j1:j2] = np.minimum(i1 + np.arange(j2 - j1), i2 - 1)
+    first_of = np.cumsum([0] + [len(c) for c in ch[:-1]])
+    xs = xs[first_of]                         # a sort stands where its letter does
     ok = ~np.isnan(xs)
     if ok.any():
         at, known = np.where(ok)[0], xs[ok]
@@ -158,10 +261,20 @@ def set_text(l: dict, text: str) -> None:
     else:
         xs = np.linspace(l['gx'][0], l['gx'][-1], len(ch))
     word = np.cumsum(gap) if len(gap) else []
-    it, sc, bd = l.get('it', ()), l.get('sc', {}), l.get('bd', ())
+    sc, bd, it = l.get('sc', {}), l.get('bd', ()), set(l.get('it', ()))
+    seen = [src[a] for a in first_of]
+    slant = [None if q < 0 or 'ital' not in l or q >= len(l['ital']) else bool(l['ital'][q]) for q in seen]
+    for w in set(word):                       # a letter put in takes its neighbour's style, within its word
+        at = [i for i, x in enumerate(word) if x == w]
+        have = [i for i in at if slant[i] is not None]
+        for i in at:
+            if slant[i] is None:
+                slant[i] = bool(have) and slant[min(have, key=lambda h: abs(h - i))]
+    up = [q >= 0 and 'raised' in l and q < len(l['raised']) and bool(l['raised'][q]) and (c[0].isdigit() or c[0] in '°*')
+          for q, c in zip(seen, ch)]
     first = np.r_[True, np.diff(word) > 0] if len(gap) else []
-    ch = [c if not c[0].isalpha() else c + ITAL if w in it else c + SMALL if w in sc and c[0].isupper() and not (f and sc[w]) else c + BOLD if w in bd and w not in sc else c
-          for c, w, f in zip(ch, word, first)]
+    ch = [c + RAISED if r else c if not c[0].isalpha() else c + ITAL if w in it or i else c + SMALL if w in sc and c[0].isupper() and not (f and sc[w]) else c + BOLD if w in bd and w not in sc else c
+          for c, w, f, r, i in zip(ch, word, first, up, slant)]
     l.update(text=text, ch=ch, x0=xs, gap=np.array(gap, bool))
 
 
@@ -333,13 +446,30 @@ def fit(l: dict, ty_T, r, q, idx, starts=(('now', 2), ('chain', 2))) -> None:
     l['xi'], l['dy'], l['k'] = best[1:]
 
 
+class _Fallback(dict):
+    """The index of a type being checked: a styled letter the type lacks is set as its roman sort,
+    not left blind (a blind letter hides the missing-ink flags near it)."""
+
+    def get(self, c, default=None):
+        if c in self:
+            return self[c]
+        return self[c[:-1]] if c and c[-1] in STYLES + RAISED and c[:-1] in self else default
+
+
 class Type:
     """The learned sorts: pictures, places and widths."""
 
-    def __init__(self, sorts, T, off, r, q, count, ratio=float('nan')):
+    def __init__(self, sorts, T, off, r, q, count, ratio=float('nan'), checking=False):
         self.sorts, self.T, self.off, self.r, self.q, self.count = list(sorts), T, off, r, q, count
         self.ratio = float(ratio)       # the book's line pitch over its letter height, when learned
-        self.idx = {c: i for i, c in enumerate(self.sorts)}
+        self.checking = checking
+        self.idx = (_Fallback if checking else dict)((c, i) for i, c in enumerate(self.sorts))
+        self.seen = np.asarray(count)
+        if checking:                            # a thin styled sort is set as the roman sort it came from
+            thin = np.array([c[-1] in STYLES + RAISED for c in self.sorts], bool) & (self.seen < STYLED_MIN)
+            for i in np.flatnonzero(thin):
+                if self.sorts[i][:-1] in self.idx:
+                    self.idx[self.sorts[i]] = self.idx[self.sorts[i][:-1]]
 
     def save(self, path: Path) -> None:
         np.savez_compressed(path, sorts=np.array(self.sorts), T=self.T.astype(np.float32),
@@ -621,7 +751,7 @@ def set_column(column: list[dict], ty: Type) -> Type:
     for l in column:
         l.pop('nb', None)
         place(l, ty.idx, ty.off)
-    here = Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count, ty.ratio)
+    here = Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count, ty.ratio, ty.checking)
     for turn in range(4):
         for l in column:
             fit(l, here.T, ty.r, ty.q, ty.idx,
@@ -731,9 +861,10 @@ def score(l: dict, ty: Type) -> dict:
     n = len(l['k'])
     margin, held, other = np.full(n, np.nan), np.full(n, np.nan), [''] * n
     slanted = np.array([x[-1] if x[-1] in STYLES else '' for x in ty.sorts])
+    raised = np.array([x[-1] == RAISED for x in ty.sorts])
     letter = np.array([x[0].isalpha() for x in ty.sorts])
     free, alien, tr = np.full(n, np.nan), np.full(n, np.nan), tracking(l, ty)
-    rare = (ty.count < MIN_CHECK) if getattr(ty, 'count', None) is not None else np.zeros(len(ty.sorts), bool)
+    rare = (ty.seen < MIN_CHECK) if getattr(ty, 'seen', None) is not None else np.zeros(len(ty.sorts), bool)
     for i, k in enumerate(l['k']):
         if k < 0:
             continue
@@ -754,6 +885,7 @@ def score(l: dict, ty: Type) -> dict:
         best[rare] = fits[rare] = np.inf           # a sort seen too seldom does not judge another
         if letter[k]:
             best[letter & (slanted != slanted[k])] = fits[letter & (slanted != slanted[k])] = np.inf
+        best[raised != raised[k]] = fits[raised != raised[k]] = np.inf      # a note number is judged against note numbers
         w = int(best.argmin())
         free[i], other[i] = (mine - best[w], ty.sorts[w]) if np.isfinite(best[w]) else (-np.inf, '')
         margin[i] = mine - fits.min() if np.isfinite(fits.min()) else -np.inf

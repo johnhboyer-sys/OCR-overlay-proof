@@ -29,12 +29,13 @@ def learn(columns: list[list[dict]], log=lambda *a: None) -> tf.Type:
 
 def flags(l: dict, ty: tf.Type, all_kinds: bool = False) -> list[dict]:
     """The line's flags.  'unseen' and 'worn' say nothing about the text and are left out unless asked for."""
-    F = tf.flags(l, tf.score(l, ty), count=ty.count)
+    F = tf.flags(l, tf.score(l, ty), count=ty.seen)
     return F if all_kinds else [f for f in F if f['kind'] not in ('unseen', 'worn')]
 
 
 def check(columns: list[list[dict]], ty: tf.Type) -> list[tuple[list[dict], tf.Type]]:
     """Set each column; returns (column, the type as that column prints it)."""
+    ty = tf.Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count, ty.ratio, checking=True)
     return [(c, tf.set_column(c, ty)) for c in columns]
 
 
