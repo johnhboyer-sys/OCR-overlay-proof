@@ -27,9 +27,9 @@ def test_table_round_trip(tmp_path: Path):
     assert page.exists() and '<img' in page.read_text()
     assert [m['ocr writes'] for m in listed] == list(seen)
     assert all(Path(m['image']).exists() for m in listed)
-    assert marks.load(tsv) == {}                                 # untouched table changes nothing
+    assert all(k == w for k, w in marks.load(tsv).items())       # untouched table changes nothing
     first = next(iter(seen))
     rows = tsv.read_text(encoding='utf-8').splitlines()
     rows[1] = rows[1].rsplit('\t', 1)[0] + '\tX'
     tsv.write_text('\n'.join(rows) + '\n', encoding='utf-8')
-    assert marks.load(tsv) == {first: 'X'}
+    assert marks.load(tsv)[first] == 'X'

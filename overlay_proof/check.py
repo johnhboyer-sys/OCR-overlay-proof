@@ -39,27 +39,28 @@ def check(columns: list[list[dict]], ty: tf.Type) -> list[tuple[list[dict], tf.T
 
 
 def plant(text: str, kind: str, rng: random.Random):
-    """(text with one error, where, what was done) or None."""
+    """(text with one error, where, what was done, (start, end) of the change in the new text) or
+    None.  For a dropped letter the span takes in the letters on both sides of the hole."""
     ch = [i for i, c in enumerate(text) if not c.isspace()]
     if kind == 'drop':          # from a word of two letters or more, so the words keep their numbers
         ok = [i for i in ch if text[i].isalpha() and (text[i - 1:i].isalpha() or text[i + 1:i + 2].isalpha())]
         if not ok:
             return None
         i = rng.choice(ok)
-        return text[:i] + text[i + 1:], i, f'{text[i]}->'
+        return text[:i] + text[i + 1:], i, f'{text[i]}->', (max(0, i - 1), i + 1)
     if kind == 'add':
         ok = [i for i in ch if text[i].isalpha()]
         if not ok:
             return None
         i, c = rng.choice(ok), rng.choice('aeiounst')
-        return text[:i] + c + text[i:], i, f'->{c}'
+        return text[:i] + c + text[i:], i, f'->{c}', (i, i + 1)
     if kind in ('one for two', 'two for one'):        # the strokes agree, only a dot differs
         at = [(m.start(), m.group()) for m in re.finditer('in|ri' if kind == 'one for two' else 'm|n', text)]
         if not at:
             return None
         i, w = rng.choice(at)
         c = {'in': 'm', 'm': 'in', 'ri': 'n', 'n': 'ri'}[w]
-        return text[:i] + c + text[i + len(w):], i, f'{w}->{c}'
+        return text[:i] + c + text[i + len(w):], i, f'{w}->{c}', (i, i + len(c))
     ok = [i for i in ch if {'stop': text[i] in '.,', 'digit': text[i].isdigit(), 'letter': text[i] in PAIRS}[kind]]
     if not ok:
         return None
@@ -70,7 +71,7 @@ def plant(text: str, kind: str, rng: random.Random):
         c = rng.choice([d for d in '0123456789' if d != text[i]])
     else:
         c = PAIRS[text[i]]
-    return text[:i] + c + text[i + 1:], i, f'{text[i]}->{c}'
+    return text[:i] + c + text[i + 1:], i, f'{text[i]}->{c}', (i, i + 1)
 
 
 def fresh(F: list[dict], base: list[dict]) -> list[dict]:
@@ -84,6 +85,22 @@ def reset(l: dict, text: str, here: tf.Type) -> None:
     tf.set_text(l, text)
     tf.place(l, here.idx, here.off)
     tf.fit(l, here.T, here.r, here.q, here.idx, (('guess', 2), ('chain', 2)))
+
+
+def sorts_in(text: str, span: tuple[int, int], loose=()) -> list[int]:
+    """The sorts of `text` (numbered as `typefit.split` numbers them) that overlap characters
+    span[0]..span[1] of it."""
+    out, k = [], 0
+    for n, m in enumerate(re.finditer(r'\S+', tf.nfc(text))):
+        word, i = m.group(), 0
+        while i < len(word):
+            g = next((g for g in tf.LIGATURES if word.startswith(g, i) and n not in loose), word[i])
+            a, b = m.start() + i, m.start() + i + len(g)
+            if a < span[1] and b > span[0]:
+                out.append(k)
+            k += 1
+            i += len(g)
+    return out
 
 
 def changed(a: str, b: str, loose=()) -> list[int]:
@@ -114,7 +131,7 @@ def measure(columns: list[list[dict]], ty: tf.Type, kinds=KINDS, seed: int = 1, 
                 if not g:
                     continue
                 reset(l, g[0], here)
-                x = [l['xi'][k] for k in changed(text, g[0], l.get('loose', ()))]
+                x = [l['xi'][k] for k in sorts_in(g[0], g[3], l.get('loose', ())) if k < len(l['xi'])]
                 tried[kind] += 1
                 if any(min(abs(f['x'] - v) for v in x) <= NEAR for f in fresh(flags(l, here), own)):
                     hit[kind] += 1
@@ -127,9 +144,15 @@ def measure(columns: list[list[dict]], ty: tf.Type, kinds=KINDS, seed: int = 1, 
 
 
 def report(m: dict) -> str:
+    if not m['lines']:
+        return 'no lines with checked text: nothing was measured'
     out = [f"{m['columns']} columns, {m['lines']} lines with checked text",
            f"false flags: {len(m['false'])}, {len(m['false']) / max(1, m['columns']):.1f} a column"]
-    for k, n in m['planted'].items():
+    for k in KINDS:
+        n = m['planted'].get(k, 0)
+        if not n:
+            out.append(f"{k:12} not planted: no place for it in these lines")
+            continue
         miss = collections.Counter(m['missed'].get(k, [])).most_common(6)
         out.append(f"{k:12} caught {m['caught'].get(k, 0)} of {n}" + (f"   missed: {miss}" if miss else ''))
     return '\n'.join(out)

@@ -6,7 +6,8 @@ book's own type and laying it over the ink.
 The tool learns the type from the scan: it cuts out every copy of each letter and averages them
 into one picture. It then sets each line of the transcription in those letters, in the same
 places, and prints the scan in blue with the transcription in red on top. Where the two agree
-they make black. Any colour left over is a difference.
+they make dark purple, or black where the ink is heavy. Red or blue standing alone is a
+difference.
 
 ![A line with one wrong letter: the e of "est" shows blue and red](docs/example.png)
 
@@ -71,7 +72,7 @@ not used to judge.
 the scan alone) and `overlay/flags.tsv`. The overlay page marks nothing, so that a person
 reading it is not steered. Add `--show-flags` to list the program's own flags under each line.
 
-`overlay-proof demo DIR` runs all of this on a made-up book in about half a minute.
+`overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
 
 ## How many pages to learn from
 
@@ -113,9 +114,16 @@ learn from one half and check the other. The overlay does not make the first pag
 itself. It misses u/n and e/c, letters too rare to judge, and italics, so read those pages with
 care.
 
-Corrections go in a rulings file (`overlay_proof/rulings.py`), one JSON line per line ruled.
-`rulings.export` writes each ruled line as an image with its text beside it, the form Kraken's
+Corrections go in a rulings file, one JSON line per corrected line:
+`{"page": "p012", "id": "LINE ID", "text": "the line as printed"}`. Give `--rulings
+rulings.jsonl` to `learn` and `check` to put them in place. The overlay page shows the lines
+but does not yet take corrections: write them in the file, or have a coding agent write them
+(see "The easy way"). `overlay-proof export PAGES --rulings rulings.jsonl --out gt` writes every
+line of pages you have read through as an image with its text beside it, the form Kraken's
 trainer reads with `ketos train -f path`.
+
+Lines the tool cannot set (a block of one or two lines, a line with no text) are listed in
+`flags.tsv` as "not set", for a person to read on the scan.
 
 ## How well it works
 
@@ -184,7 +192,15 @@ fixed 15 of these 18, leaving 12 wrong lines of 188, most of them misread letter
   tails are faint, it missed some commas set as stops; in Reiser it caught them all.
 - It does not check spaces, or marks that look the same in the ink but are written
   differently (two commas for „). The marks table handles the second.
-- Italic, small capitals and bold need sorts of their own; this version learns roman only.
+- Italic, small capitals and bold need sorts of their own, and this version has none: it
+  learns them as if they were roman, which blurs the roman letters a little and raises false
+  flags on those words. Learn from pages with little italic.
+- Two columns only, cut at the clearest paper between 15% and 85% of the page's width. A page
+  with a white channel inside a column as clear as the gutter can be cut in the wrong place.
+- Line numbers in the gutter are taken off a line only where three or more stand one under
+  another; a lone number stays in the text.
+- In the marks table, where two rows could match, the one that starts first wins.
+- ALTO positions must be in pixels.
 - The text it learns from need not be checked: a stock model's raw reading taught as good a
   type as corrected text did (above). Learn from pages other than the ones you check.
 

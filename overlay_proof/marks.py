@@ -9,7 +9,7 @@ wrote with pictures of it in the scan, and say how each should be written:
 
 Fill in the `write as` column of marks.tsv (leave it as it is to keep the mark), then give
 `--marks marks/marks.tsv` to learn, check and measure.  A space in `write as` is kept, so «
-written as "« " puts a space after it; doubled spaces are then made single.  A row you add may
+written as "« " puts a space after it; a space is never doubled or put at a line's end.  A row you add may
 carry spaces on the left too (",, " written as " „" moves the space to the other side).  The
 overlay does not check spaces, so this matters only for the text you keep.  Only lines whose
 text is still the OCR's own reading are changed.
@@ -95,7 +95,8 @@ td{{border-top:1px solid #ddd;padding:.4em .6em;vertical-align:middle}}
 <h1>How the OCR wrote the marks</h1>
 <p>Each mark as the OCR typed it, with pictures from the scan (the mark is boxed in red).
 Where the print's mark is not what the OCR typed, put the print's form in the <b>write as</b>
-column of <code>{html.escape(tsv.name)}</code>, beside this page. A space you type there is kept.
+column of <code>{html.escape(tsv.name)}</code>, beside this page. A space you type there is kept,
+but never doubled and never put at the start or end of a line.
 The overlay does not check spaces.</p>
 <table><tr><th>OCR writes</th><th>times</th><th>in the scan</th></tr>{"".join(rows)}</table>''',
                     encoding='utf-8')
@@ -103,25 +104,40 @@ The overlay does not check spaces.</p>
 
 
 def load(path: Path) -> dict[str, str]:
-    """{ocr writes: write as}, only the marks that change."""
+    """{ocr writes: write as}, every row.  Rows left as they are matter too: a longer mark kept
+    as it is (,,) is not broken up by a shorter one changed (,)."""
     out = {}
     for row in open(path, encoding='utf-8').read().split('\n')[1:]:
         if row.strip():
             k, _, *rest = row.split('\t')
-            w = rest[0] if rest else k
-            if k and w != k:
-                out[k] = w
+            if k:
+                out[k] = rest[0] if rest else k
     return out
 
 
 def apply(text: str, table: dict[str, str]) -> str:
-    """Rewrite each mark in the table wherever it stands (the longest first, so ,, is taken
-    before ,), then make doubled spaces single."""
-    if not table:
+    """Rewrite each mark in the table where it stands.  Where two rows could match, the one that
+    starts first wins, and of two starting at the same place the longer (,, before ,).  A space
+    the rewrite brings next to another space is not doubled; the rest of the line is untouched."""
+    if not any(k != w for k, w in table.items()):
         return text
     pick = re.compile('|'.join(map(re.escape, sorted(table, key=len, reverse=True))))
-    text = pick.sub(lambda m: table[m.group()], text)
-    return re.sub(r' {2,}', ' ', text).strip()
+    out, at = [], 0
+    for m in pick.finditer(text):
+        out.append(text[at:m.start()])
+        w = table[m.group()]
+        if w != m.group():
+            done = ''.join(out)
+            if w.startswith(' ') and (not done or done.endswith(' ')):
+                w = w[1:]                  # no space at the line's start, none doubled
+            nxt = text[m.end():m.end() + 1]
+            if w.endswith(' ') and (nxt in (' ', '') ):
+                w = w[:-1]
+            out = [done]
+        out.append(w)
+        at = m.end()
+    out.append(text[at:])
+    return ''.join(out)
 
 
 def rewrite(lines: list[dict], table: dict[str, str]) -> int:

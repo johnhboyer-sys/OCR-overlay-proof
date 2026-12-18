@@ -28,11 +28,13 @@ If there is no transcription, also install Kraken in its own environment and fet
 For Latin-script print, CATMuS-Print Large:
 
 ```
-python3 -m venv .kraken && .kraken/bin/pip install kraken
+python3 -m venv .kraken && .kraken/bin/pip install "kraken>=7.3,<8"
 curl -L -o catmus-print-large.mlmodel "https://zenodo.org/records/10592716/files/catmus-print-fondue-large.mlmodel?download=1"
 ```
 
 (`kraken get 10.5281/zenodo.10592716` should do the same, but it was refused in one test.)
+The commands here were tried with Kraken 7.3; its options have changed between major versions,
+so keep to version 7 unless you check them.
 
 ## 3. Read the pages with Kraken (no transcription only)
 
@@ -83,21 +85,23 @@ Never check a page with a type learned from that same page's uncorrected text.
 The person decides every reading. They will tell you corrections in chat ("p. 12, line 4:
 æque, not aque"). You may point to a place (the flags are in `overlay/flags.tsv`) and say what
 you see, but write a correction only when they approve it.
-Write each as one line of `rulings.jsonl`:
+Write each as one line of `rulings.jsonl`, and give `--rulings rulings.jsonl` to `learn` and
+`check` from then on:
 
 ```
 {"page": "p012", "id": "LINE ID", "text": "the line as printed", "was": "the line as it read"}
 ```
 
-`page` is the scan's name without its extension; `id` is the line's id from `flags.tsv` or the
-lines file.
+`page` is the scan's name without its extension (with its folder in front if two scans share a
+name); `id` is the line's id from `flags.tsv`. Lines listed in `flags.tsv` as "not set" could
+not be overlaid: ask the person to read those on the scan.
 
 ## 8. Train Kraken on the corrected pages (optional)
 
-When five pages are fully corrected:
+When five pages are fully read through (every line of them goes into training, ruled or not):
 
 ```
-overlay-proof export CORRECTED_PAGES --rulings rulings.jsonl --out gt --json
+overlay-proof export CORRECTED_PAGES --rulings rulings.jsonl --marks marks/marks.tsv --out gt --json
 .kraken/bin/ketos train -f path -i catmus-print-large.mlmodel --resize union -o model -q early --lag 5 --min-epochs 5 -B 8 -r 0.0001 --augment gt/*.png
 ```
 

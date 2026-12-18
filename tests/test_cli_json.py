@@ -27,5 +27,6 @@ def test_export_lines(tmp_path, capsys):
     capsys.readouterr()
     cli.main(['export', str(ims[0]), '--rulings', str(R), '--out', str(tmp_path / 'gt'), '--json'])
     got = json.loads(capsys.readouterr().out)
-    assert got['lines'] == 1 and got['unmatched_rulings'] == 1
+    assert got['lines'] == 6 and got['unmatched_rulings'] == 1     # every line of a page read through
     assert (tmp_path / 'gt' / f"{ims[0].stem}-{L[1]['id']}.gt.txt").read_text() == 'a ruled line'
+    assert (tmp_path / 'gt' / f"{ims[0].stem}-{L[2]['id']}.gt.txt").read_text() == L[2]['text']

@@ -50,9 +50,17 @@ def test_plant_changes_one_place():
     for kind in check.KINDS:
         got = check.plant(text, kind, rng)
         assert got, kind
-        new, _, what = got
+        new, _, what, span = got
         assert new != text, kind
-        assert check.changed(text, new), f'{kind}: {what} changed nothing the check can see'
+        assert new[:span[0]] == text[:span[0]], f'{kind}: the change starts before its span'
+        assert check.sorts_in(new, span), f'{kind}: {what} changed nothing the check can see'
+
+
+def test_planted_place_is_where_it_was_planted():
+    # repeated letters: a diff would put the hole anywhere; the span must be the real one
+    for seed in range(20):
+        new, i, _, span = check.plant('aaaaaaaaaa', 'drop', random.Random(seed))
+        assert check.sorts_in(new, span) == [k for k in (i - 1, i) if 0 <= k < 9]
 
 
 def test_plant_refuses_what_is_not_there():

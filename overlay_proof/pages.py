@@ -46,11 +46,12 @@ def _spread(text: str, x0: float, x1: float) -> list[list[float]]:
     return [[x0 + i * w, x0 + (i + 1) * w] for i in range(len(text))]
 
 
-def _join(words: list[tuple[str, list[list[float]]]]) -> tuple[str, list[list[float]]]:
-    """Words with their characters' spans, joined with a space between them."""
+def _join(words: list[tuple[str, list[list[float]]]], spaced: list[bool] | None = None) -> tuple[str, list[list[float]]]:
+    """Words with their characters' spans, joined with a space between them (only where
+    `spaced[n]` says one stands before word n, when given)."""
     read, xs = [], []
     for n, (w, x) in enumerate(words):
-        if n:
+        if n and (spaced is None or spaced[n]):
             a, b = xs[-1][1] if xs else x[0][0], x[0][0] if x else (xs[-1][1] if xs else 0)
             read.append(' ')
             xs.append([a, b])
@@ -59,23 +60,63 @@ def _join(words: list[tuple[str, list[list[float]]]]) -> tuple[str, list[list[fl
     return ''.join(read), xs
 
 
+def _alto_box(el, num) -> list[float] | None:
+    """The element's box from HPOS/VPOS/WIDTH/HEIGHT, or from its Shape's polygon."""
+    if all(el.get(k) is not None for k in ('HPOS', 'VPOS', 'WIDTH', 'HEIGHT')):
+        return [num(el, 'HPOS'), num(el, 'VPOS'), num(el, 'HPOS') + num(el, 'WIDTH'), num(el, 'VPOS') + num(el, 'HEIGHT')]
+    for poly in _all(el, 'Polygon'):
+        v = [float(t) for t in poly.get('POINTS', '').replace(',', ' ').split()]
+        if len(v) >= 4:
+            xs, ys = v[0::2], v[1::2]
+            return [min(xs), min(ys), max(xs), max(ys)]
+    return None
+
+
 def from_alto(path: Path) -> list[dict]:
     root, out = ElementTree.parse(path).getroot(), []
+    unit = next((u.text.strip() for u in _all(root, 'MeasurementUnit') if u.text), 'pixel')
+    if unit != 'pixel':
+        raise ValueError(f'{path}: positions are in {unit}, not pixels; export the ALTO with pixel units')
     num = lambda el, k: float(el.get(k, 0))
     for b, block in enumerate(_all(root, 'TextBlock')):
         for n, tl in enumerate(_kids(block, 'TextLine')):
-            words = []
-            for s in _kids(tl, 'String'):
-                w = nfc(s.get('CONTENT', ''))
-                glyphs = _all(s, 'Glyph')
-                if glyphs and len(glyphs) == len(w):
-                    x = [[num(g, 'HPOS'), num(g, 'HPOS') + num(g, 'WIDTH')] for g in glyphs]
-                else:
-                    x = _spread(w, num(s, 'HPOS'), num(s, 'HPOS') + num(s, 'WIDTH'))
-                if w:
-                    words.append((w, x))
-            read, xs = _join(words)
-            box = [num(tl, 'HPOS'), num(tl, 'VPOS'), num(tl, 'HPOS') + num(tl, 'WIDTH'), num(tl, 'VPOS') + num(tl, 'HEIGHT')]
+            words, spaced, gap = [], [], False
+            has_sp = bool(_kids(tl, 'SP'))
+            for s in tl:
+                tag = _local(s.tag)
+                if tag == 'SP':
+                    gap = True
+                elif tag == 'HYP' and words:               # the line-end hyphen is part of the last word
+                    h = nfc(s.get('CONTENT', '-'))
+                    w, x = words[-1]
+                    hx = _alto_box(s, num)
+                    words[-1] = (w + h, x + ([[hx[0], hx[2]]] * len(h) if hx else [[x[-1][1], x[-1][1]]] * len(h)))
+                elif tag == 'String':
+                    w = nfc(s.get('CONTENT', ''))
+                    if not w:
+                        continue
+                    glyphs = _all(s, 'Glyph')
+                    sb = _alto_box(s, num)
+                    if glyphs and len(glyphs) == len(w):
+                        x = [[num(g, 'HPOS'), num(g, 'HPOS') + num(g, 'WIDTH')] for g in glyphs]
+                    elif sb:
+                        x = _spread(w, sb[0], sb[2])
+                    else:
+                        raise ValueError(f"{path}: line {tl.get('ID')}: a String with no position")
+                    if w:
+                        words.append((w, x))
+                        spaced.append(gap or not has_sp)
+                    gap = False
+            if not words:
+                continue
+            read, xs = _join(words, spaced)
+            box = _alto_box(tl, num) or [min(a for a, _ in xs), None, max(c for _, c in xs), None]
+            if box[1] is None:
+                kids = [_alto_box(s, num) for s in _kids(tl, 'String')]
+                kids = [k for k in kids if k]
+                if not kids:
+                    raise ValueError(f"{path}: line {tl.get('ID')} has no position")
+                box = [min(k[0] for k in kids), min(k[1] for k in kids), max(k[2] for k in kids), max(k[3] for k in kids)]
             out.append({'id': tl.get('ID') or f'b{b}-l{n}', 'block': block.get('ID') or f'b{b}',
                         'box': box, 'read': read, 'x': xs, 'text': read, 'use': False})
     return out
@@ -89,7 +130,9 @@ def _points(el) -> np.ndarray:
 
 
 def _equiv(el) -> str:
-    for t in _kids(el, 'TextEquiv'):
+    """The main reading: of several TextEquiv, the one with the lowest index (PAGE's rule)."""
+    eq = sorted(_kids(el, 'TextEquiv'), key=lambda t: int(t.get('index', 0) or 0))
+    for t in eq:
         for u in _kids(t, 'Unicode'):
             return nfc(u.text or '')
     return ''
@@ -102,22 +145,23 @@ def from_page(path: Path) -> list[dict]:
             p = _points(tl)
             if not len(p):
                 continue
-            words = []
+            words, whole = [], True
             for wd in _kids(tl, 'Word'):
                 w, q = _equiv(wd), _points(wd)
                 glyphs = _kids(wd, 'Glyph')
-                if glyphs and len(glyphs) == len(w):
+                if not w or not len(q):
+                    whole = False                       # a word without text or place: the words do not give the line
+                    break
+                if glyphs and len(glyphs) == len(w) and all(len(_points(g)) for g in glyphs):
                     x = [[float(_points(g)[:, 0].min()), float(_points(g)[:, 0].max())] for g in glyphs]
-                elif len(q):
-                    x = _spread(w, q[:, 0].min(), q[:, 0].max())
                 else:
-                    continue
-                if w:
-                    words.append((w, x))
-            if words:
+                    x = _spread(w, q[:, 0].min(), q[:, 0].max())
+                words.append((w, x))
+            line = _equiv(tl)
+            if words and whole:
                 read, xs = _join(words)
-            else:
-                read = _equiv(tl)
+            if not (words and whole) or (line and ' '.join(line.split()) != read):
+                read = line                             # the line's own reading wins over partial words
                 xs = _spread(read, p[:, 0].min(), p[:, 0].max())
             out.append({'id': tl.get('id') or f'r{b}-l{n}', 'block': region.get('id') or f'r{b}',
                         'box': [float(p[:, 0].min()), float(p[:, 1].min()), float(p[:, 0].max()), float(p[:, 1].max())],
@@ -134,6 +178,7 @@ def from_jsonl(path: Path) -> list[dict]:
             r.setdefault('text', r['read'])
             r['text'] = nfc(r['text'])
             r.setdefault('block', 'b0')
+            r['use_given'] = 'use' in r            # a file that says which lines are checked is believed
             r.setdefault('use', False)
             r.setdefault('id', f'l{n}')
             if 'x' not in r:
@@ -181,6 +226,16 @@ def _cut(l: dict, keep) -> dict | None:
             'box': [min(a for a, _ in xs), l['box'][1], max(b for _, b in xs), l['box'][3]]}
 
 
+def _words(l: dict) -> list[tuple[int, int]]:
+    """(start, end) of each word of the line's reading."""
+    out, i = [], 0
+    for w in l['read'].split(' '):
+        if w:
+            out.append((i, i + len(w)))
+        i += len(w) + 1
+    return out
+
+
 def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) -> list[dict]:
     """Where the OCR's layout ran two columns together, part them at the gutter: the narrowest
     run of paper between the columns, found from the ink.  Lines that cross it are cut there.
@@ -202,8 +257,8 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
     prof = ink[y0:y1, x0:x1].sum(0)
     k = max(3, int(pitch(body) / 3))
     prof = np.convolve(prof, np.ones(k) / k, 'same')
-    a, b = int(.35 * (x1 - x0)), int(.65 * (x1 - x0))
-    gutter = x0 + a + int(np.argmin(prof[a:b]))
+    a, b = int(.15 * (x1 - x0)), int(.85 * (x1 - x0))
+    gutter = x0 + a + int(np.argmin(prof[a:b]))     # the clearest paper between 15% and 85% of the width
     out, sides = [], {'L': [], 'R': []}
     for l in lines:
         if l not in body:
@@ -222,23 +277,29 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
             continue
         starts = []
         for l in ls:
-            w = l['read'].split()[0]
-            if not any(c.isdigit() for c in w):
-                starts.append(l['box'][0])
+            first = next((w for w in _words(l) if not any(l['read'][j].isdigit() for j in range(*w))), None)
+            if first:                                  # a line number before the text: the text's start
+                starts.append(l['x'][first[0]][0])
         lo = float(np.median(starts)) if starts else min(l['box'][0] for l in ls)
         hi = float(np.median([l['box'][2] for l in ls]))      # justified lines end together; numbers stand past
+        # short words standing outside the column; line numbers stand one under another, every few
+        # lines, so only those with two others at the same place are taken off (a word hanging into
+        # the margin stands alone)
+        cand = []
         for l in ls:
-            words, i = [], 0
-            for w in l['read'].split(' '):
-                words.append((i, i + len(w)))
-                i += len(w) + 1
-            off = set()
-            for p, q in words:
-                if q > p and all((l['x'][j][0] + l['x'][j][1]) / 2 < lo - 4 or (l['x'][j][0] + l['x'][j][1]) / 2 > hi + 4
-                                 for j in range(p, q)):
-                    off |= set(range(p, q))
+            for p, q in _words(l):
+                mid = [(l['x'][j][0] + l['x'][j][1]) / 2 for j in range(p, q)]
+                if q - p <= 3 and (all(m < lo - 4 for m in mid) or all(m > hi + 4 for m in mid)):
+                    cand.append((l['id'], p, q, (l['x'][p][0] + l['x'][q - 1][1]) / 2))
+        offs = {}
+        for i, p, q, x in cand:
+            if sum(abs(x - y) <= 20 for *_, y in cand) >= 3:
+                offs.setdefault(i, set()).update(range(p, q))
+        for l in ls:
+            off = offs.get(l['id'], set())
             got = _cut(l, lambda i: i not in off) if off else l
-            if got and len(got['read']) <= 3 and all(c.isdigit() or c.isspace() for c in got['read']):
+            if got and len(got['read']) <= 3 and all(c.isdigit() or c.isspace() for c in got['read']) \
+                    and not lo + (hi - lo) / 6 < (got['box'][0] + got['box'][2]) / 2 < hi - (hi - lo) / 6:
                 continue                               # a line number the OCR took for a line of its own
             if got and any(c.isalnum() for c in got['read']):
                 got['edge'] = (lo - 6, hi + 6)
@@ -247,9 +308,13 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
 
 
 def columns(image: Path, lines: list[dict], scale: float | None = None, name: str = '',
-            least: int = 3) -> list[list[dict]]:
+            least: int = 3, skipped: list | None = None) -> list[list[dict]]:
     """Each block of the page as a column ready for `typefit`: its ink enlarged or shrunk so the line
-    pitch is `typefit.PITCH`, and its lines cut along their baselines."""
+    pitch is `typefit.PITCH`, and its lines cut along their baselines.  Lines that cannot be set
+    are listed in `skipped` as {page, id, why, read, text}: a block of fewer than `least` lines
+    (running heads, page numbers, but also any short block), or a line with no reading or text."""
+    skip = (lambda l, why: skipped.append({'page': name, 'id': l['id'], 'why': why, 'read': l['read'],
+                                            'text': l['text']})) if skipped is not None else (lambda l, why: None)
     from PIL import Image
     im = Image.open(image).convert('L')
     if scale is None:
@@ -260,6 +325,8 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
         blocks.setdefault(l['block'], []).append(l)
     for b, ls in blocks.items():
         if len(ls) < least:                            # running heads, page numbers: too few lines to set
+            for l in ls:
+                skip(l, f'block of {len(ls)} line{"s" * (len(ls) > 1)}')
             continue
         ls = sorted(ls, key=lambda l: l['box'][1])
         m = 1.3 * tf.PITCH / scale                     # room above the first line and below the last
@@ -273,6 +340,7 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
         rows = []
         for l in ls:
             if not l['read'].strip() or not l['text'].strip():
+                skip(l, 'no OCR reading' if not l['read'].strip() else 'no text')
                 continue
             rows.append({'id': l['id'], 'use': l['use'], 'text': l['text'], 'read': l['read'], 'edge': l.get('edge'),
                          'box': ((l['box'][1] - y0) * scale, (l['box'][3] - y0) * scale),

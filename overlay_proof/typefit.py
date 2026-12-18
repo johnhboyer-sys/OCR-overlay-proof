@@ -235,8 +235,10 @@ def widths(lines: list[dict], n: int) -> tuple[np.ndarray, np.ndarray]:
         for i in range(len(l['k']) - 1):
             if l['k'][i] >= 0 and l['k'][i + 1] >= 0 and not l['gap'][i + 1]:
                 A.append(l['k'][i]); B.append(l['k'][i + 1]); D.append(l['xi'][i + 1] - l['xi'][i])
-    A, B, D = np.array(A), np.array(B), np.array(D, float)
+    A, B, D = np.array(A, int), np.array(B, int), np.array(D, float)
     r, q = np.full(n, 12.), np.full(n, 12.)
+    if not len(D):                   # no two letters side by side in a word: keep the default
+        return r, q
     keep = np.ones(len(D), bool)
     for turn in range(3):            # drop letterspaced and badly set pairs
         for _ in range(60):
@@ -570,6 +572,8 @@ def inked(column: list[dict], ty: Type) -> np.ndarray:
         y = _own(l)[EDGE:-EDGE, 4:-4].ravel()[rows[12] > .02]
         A += m @ m.T
         B += m @ y
+    if A.trace() <= 0:               # nothing of the type set on this column: nothing to measure
+        return ty.T
     c = np.linalg.solve(A + np.eye(25) * A.trace() / 25 * .01, B + np.eye(25)[12] * A.trace() / 25 * .01)
     return np.clip(sum(v * np.roll(ty.T, s, (1, 2)) for v, s in zip(c, k)), 0, 1).astype(np.float32)
 
@@ -703,6 +707,7 @@ def score(l: dict, ty: Type) -> dict:
     slanted = np.array([x[-1] if x[-1] in STYLES else '' for x in ty.sorts])
     letter = np.array([x[0].isalpha() for x in ty.sorts])
     free, alien, tr = np.full(n, np.nan), np.full(n, np.nan), tracking(l, ty)
+    rare = (ty.count < MIN_CHECK) if getattr(ty, 'count', None) is not None else np.zeros(len(ty.sorts), bool)
     for i, k in enumerate(l['k']):
         if k < 0:
             continue
@@ -720,11 +725,12 @@ def score(l: dict, ty: Type) -> dict:
         mine = best[k]
         held[i] = -mine / E[k]
         best[k] = fits[k] = np.inf
+        best[rare] = fits[rare] = np.inf           # a sort seen too seldom does not judge another
         if letter[k]:
             best[letter & (slanted != slanted[k])] = fits[letter & (slanted != slanted[k])] = np.inf
         w = int(best.argmin())
-        free[i], other[i] = mine - best[w], ty.sorts[w]
-        margin[i] = mine - fits.min()
+        free[i], other[i] = (mine - best[w], ty.sorts[w]) if np.isfinite(best[w]) else (-np.inf, '')
+        margin[i] = mine - fits.min() if np.isfinite(fits.min()) else -np.inf
         if margin[i] > SWAP:
             other[i] = ty.sorts[int(fits.argmin())]
         lo, hi = x - int(ty.q[k]), x + int(ty.r[k]) + 1
@@ -740,6 +746,7 @@ def score(l: dict, ty: Type) -> dict:
                 continue
             for dd in (-1, 0, 1):
                 g = 2 * (F @ r[EDGE + dd:EDGE + dd + H, X - HALF:X + HALF + 1].ravel()) - E
+                g[rare] = -np.inf
                 w = int(g.argmax())
                 if top is None or g[w] > top[0]:
                     top = (float(g[w]), w, X, dd)
@@ -769,6 +776,8 @@ def flags(l: dict, s: dict, swap=SWAP, held=HELD, loose=LOOSE,
         elif s['free'][i] > swap:
             kind = 'worn' if s['alien'][i] < ALIEN and s['held'][i] >= held / 2 else 'swap'
             out.append({'kind': kind, 'i': i, 'x': x, 'has': c, 'fits': s['other'][i], 'by': float(s['free'][i])})
+            if kind == 'worn' and ((s['dot'][i] < DOT) if c in DOTTED else (s['dot'][i] > DOT)):
+                out.append({'kind': 'dot', 'i': i, 'x': x, 'has': c, 'fits': '' if c in DOTTED else 'i', 'by': float(s['dot'][i])})
         elif s['held'][i] < held:
             out.append({'kind': 'extra', 'i': i, 'x': x, 'has': c, 'fits': '', 'by': float(1 - s['held'][i])})
         elif (s['dot'][i] < DOT) if c in DOTTED else (s['dot'][i] > DOT):

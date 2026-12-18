@@ -7,8 +7,8 @@ PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see p
     overlay-proof learn   SCANS... --type type.npz      learn from pages whose text is checked
     overlay-proof check   SCANS... --type type.npz      write the overlay pages and the flags
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
-    overlay-proof export  SCANS... --rulings R --out D   ruled lines as training images for Kraken
-    overlay-proof demo    DIR                           all three on a made-up book
+    overlay-proof export  SCANS... --rulings R --out D   pages read through, as training lines for Kraken
+    overlay-proof demo    DIR                           learn and check on a made-up book
 
 Add --json to any command for one JSON object on standard output (progress goes to standard
 error).  Coding agents: read AGENTS.md.
@@ -47,23 +47,33 @@ def _scans(args: list[str]) -> list[Path]:
     return out
 
 
+def _names(scans: list[Path]) -> dict[Path, str]:
+    """Each scan's name on the overlay page and in rulings: its file name without the extension,
+    or with its folder in front where two scans share a file name."""
+    stems = [s.stem for s in scans]
+    return {s: (s.stem if stems.count(s.stem) == 1 else f'{s.parent.name}-{s.stem}') for s in scans}
+
+
 def _lines(scan: Path, split: int) -> list[dict]:
     L = pages.read_lines(_lines_for(scan))
-    return pages.split_columns(scan, L, split) if split > 1 else L
+    return pages.split_columns(scan, L, split) if split == 2 else L
 
 
 def _columns(scans: list[Path], use: bool | None, scale: float | None, log, split: int = 1,
-             table: dict | None = None) -> list[list[dict]]:
-    """use=True: every line is checked text.  None: as the lines file says."""
-    cols = []
+             table: dict | None = None, ruled: dict | None = None, skipped: list | None = None) -> list[list[dict]]:
+    """use=True: every line is checked text, unless a JSON lines file says otherwise.  None: as
+    the lines file says.  Rulings put the person's text in place and mark those lines checked."""
+    cols, names = [], _names(scans)
     for s in scans:
         L = _lines(s, split)
         if table:
             marks.rewrite(L, table)
         if use is not None:
             for l in L:
-                l['use'] = use
-        cols += pages.columns(s, L, scale, name=s.stem)
+                l['use'] = l['use'] if l.get('use_given') else use
+        if ruled:
+            rulings.apply(L, names[s], ruled, only_ruled=False)
+        cols += pages.columns(s, L, scale, name=names[s], skipped=skipped)
         log(f'{s.name}: {len(L)} lines')
     return cols
 
@@ -77,8 +87,9 @@ def main(argv=None) -> None:
         p.add_argument('scans', nargs='+', help='scan files, or folders of them')
         p.add_argument('--type', type=Path, required=True, help='the learned type (.npz)')
         p.add_argument('--scale', type=float, help=f'enlarge the scans this much (default: to a line pitch of {tf.PITCH} px)')
-        p.add_argument('--columns', type=int, default=1,
+        p.add_argument('--columns', type=int, default=1, choices=(1, 2),
                        help='2: part lines the OCR ran across two columns, at the gutter')
+        p.add_argument('--rulings', type=Path, help='corrections (JSON lines: page, id, text) to put in place first')
         p.add_argument('--marks', type=Path, help="the marks table (marks.tsv) filled in after 'marks'")
         p.add_argument('--json', action='store_true', help='print the result as one JSON object')
         if name == 'check':
@@ -88,14 +99,16 @@ def main(argv=None) -> None:
             p.add_argument('--seed', type=int, default=1)
     m = sub.add_parser('marks')
     m.add_argument('scans', nargs='+', help='scan files, or folders of them')
-    m.add_argument('--columns', type=int, default=1)
+    m.add_argument('--columns', type=int, default=1, choices=(1, 2))
     m.add_argument('--out', type=Path, default=Path('marks'))
     m.add_argument('--json', action='store_true', help='print the result as one JSON object')
     e = sub.add_parser('export')
     e.add_argument('scans', nargs='+', help='scan files, or folders of them')
-    e.add_argument('--rulings', type=Path, required=True, help='the rulings file (JSON lines: page, id, text)')
+    e.add_argument('--rulings', type=Path, required=True,
+                   help='the rulings file; every line of the pages given is written, ruled or not, so give only pages read through')
     e.add_argument('--out', type=Path, required=True, help='folder for NAME.png and NAME.gt.txt')
-    e.add_argument('--columns', type=int, default=1)
+    e.add_argument('--columns', type=int, default=1, choices=(1, 2))
+    e.add_argument('--marks', type=Path, help="the marks table, as given to learn")
     e.add_argument('--json', action='store_true', help='print the result as one JSON object')
     d = sub.add_parser('demo')
     d.add_argument('dir', type=Path)
@@ -104,6 +117,13 @@ def main(argv=None) -> None:
     log = lambda *x: print(*x, f'({time.time() - t0:.0f}s)', file=sys.stderr, flush=True)
 
     table = marks.load(a.marks) if getattr(a, 'marks', None) else None
+    ruled = rulings.load(a.rulings) if getattr(a, 'rulings', None) else None
+    skipped: list = []
+
+    def nothing_set(cols):
+        if not any(cols):
+            raise SystemExit('no line could be set: ' + (f'{len(skipped)} skipped, e.g. {skipped[0]["why"]}'
+                                                         if skipped else 'no lines found'))
     as_json = getattr(a, 'json', False)
     say = (lambda *x: None) if as_json else print
     if a.do == 'marks':
@@ -114,7 +134,8 @@ def main(argv=None) -> None:
         result = {'table': str(tsv), 'page': str(page), 'marks': listed}
 
     elif a.do == 'learn':
-        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table)
+        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table, ruled, skipped)
+        nothing_set(cols)
         ty = check.learn(cols, log=log)
         ty.save(a.type)
         picture.sheet(ty, a.type.with_suffix('.png'))
@@ -124,11 +145,14 @@ def main(argv=None) -> None:
         if rare:
             say(f'{len(rare)} sorts seen fewer than {tf.MIN_CHECK} times, drawn but not used to judge: {" ".join(rare)}')
         result = {'type': str(a.type), 'sheet': str(a.type.with_suffix('.png')), 'sorts': len(ty.sorts),
-                  'letters': int(ty.count.sum()), 'rare': rare, 'marks_changed': table or {}}
+                  'letters': int(ty.count.sum()), 'rare': rare, 'skipped': skipped,
+                  'marks_changed': {k: w for k, w in (table or {}).items() if k != w}}
 
     elif a.do == 'check':
         ty = tf.Type.load(a.type)
-        done = check.check(_columns(_scans(a.scans), None, a.scale, log, a.columns, table), ty)
+        cols = _columns(_scans(a.scans), None, a.scale, log, a.columns, table, ruled, skipped)
+        nothing_set(cols)
+        done = check.check(cols, ty)
         a.out.mkdir(parents=True, exist_ok=True)
         with open(a.out / 'flags.tsv', 'w', newline='', encoding='utf-8') as fh:
             w = csv.writer(fh, delimiter='\t')
@@ -139,26 +163,39 @@ def main(argv=None) -> None:
                     for f in check.flags(l, here, all_kinds=True):
                         w.writerow([l.get('page', ''), l['id'], f['kind'], f['has'], f['fits'], f['i'], l['text']])
                         n += f['kind'] not in ('unseen', 'worn')
+            for k in skipped:                          # lines that could not be set: a person must look
+                w.writerow([k['page'], k['id'], 'not set', k['why'], '', '', k['text'] or k['read']])
         page = picture.page(done, a.out, f'overlay: {", ".join(s.stem for s in _scans(a.scans))}',
                             a.show_flags, check.flags)
         say(f'{n} flags -> {a.out / "flags.tsv"}')
+        if skipped:
+            say(f'{len(skipped)} lines could not be set (listed in flags.tsv as "not set"); read them on the scan')
         say(f'open {page}')
         result = {'flags': n, 'flags_tsv': str(a.out / 'flags.tsv'), 'page': str(page),
-                  'lines': sum(len(col) for col, _ in done)}
+                  'lines': sum(len(col) for col, _ in done), 'skipped': skipped}
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)
-        m = check.measure(_columns(_scans(a.scans), True, a.scale, log, a.columns, table), ty, seed=a.seed, log=log)
+        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table, ruled, skipped)
+        nothing_set(cols)
+        m = check.measure(cols, ty, seed=a.seed, log=log)
+        if not m['lines']:
+            raise SystemExit('no line is marked checked, so nothing could be measured')
         say(check.report(m))
-        result = m
+        result = {**m, 'skipped': skipped}
 
     elif a.do == 'export':
         ruled, n, per = rulings.load(a.rulings), 0, {}
-        for s in _scans(a.scans):
-            per[s.stem] = rulings.export(s, _lines(s, a.columns), s.stem, ruled, a.out)
-            n += per[s.stem]
-        missing = len(ruled) - n
-        say(f'{n} lines -> {a.out}' + (f'; {missing} rulings matched no line of these scans' if missing else ''))
+        scans = _scans(a.scans)
+        names = _names(scans)
+        for s in scans:
+            L = _lines(s, a.columns)
+            if table:
+                marks.rewrite(L, table)
+            per[names[s]] = rulings.export(s, L, names[s], ruled, a.out, every=True)
+            n += per[names[s]]
+        missing = sum(1 for (pg, i) in ruled if pg not in names.values())
+        say(f'{n} lines -> {a.out}' + (f'; {missing} rulings are for other pages' if missing else ''))
         say(f'train with: ketos train -f path -i MODEL --resize union {a.out}/*.png')
         result = {'lines': n, 'per_scan': per, 'unmatched_rulings': missing, 'out': str(a.out)}
 
