@@ -7,6 +7,7 @@ PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see p
     overlay-proof learn   SCANS... --type type.npz      learn from pages whose text is checked
     overlay-proof check   SCANS... --type type.npz      write the overlay pages and the flags
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
+    overlay-proof score   SCANS... --type T --rulings R  the flags against a person's corrections
     overlay-proof export  SCANS... --rulings R --out D   pages read through, as training lines for Kraken
     overlay-proof demo    DIR                           learn and check on a made-up book
 
@@ -22,7 +23,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import check, marks, pages, picture, rulings, synth, typefit as tf
+from . import check, marks, pages, picture, rulings, score, synth, typefit as tf
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
 
@@ -83,7 +84,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog='overlay-proof', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='do', required=True)
-    for name in ('learn', 'check', 'measure'):
+    for name in ('learn', 'check', 'measure', 'score'):
         p = sub.add_parser(name)
         p.add_argument('scans', nargs='+', help='scan files, or folders of them')
         p.add_argument('--type', type=Path, required=True, help='the learned type (.npz)')
@@ -190,6 +191,19 @@ def main(argv=None) -> None:
             raise SystemExit('no line is marked checked, so nothing could be measured')
         say(check.report(m))
         result = {**m, 'skipped': skipped}
+
+    elif a.do == 'score':
+        if not a.rulings:
+            raise SystemExit('score needs --rulings: the corrections saved from the overlay page')
+        ty = tf.Type.load(a.type)
+        scans = _scans(a.scans)
+        cols = _columns(scans, None, a.scale, log, a.columns, table, None, skipped, ty.ratio)   # as the OCR read them
+        nothing_set(cols)
+        s = score.score(check.check(cols, ty), ruled)
+        names = set(_names(scans).values())
+        s['unmatched_rulings'] = sum(1 for (pg, i) in ruled if pg not in names)
+        say(score.report(s))
+        result = {**s, 'skipped': skipped}
 
     elif a.do == 'export':
         ruled, n, per = rulings.load(a.rulings), 0, {}
