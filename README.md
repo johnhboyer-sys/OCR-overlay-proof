@@ -235,25 +235,29 @@ no planted error:
 
 | book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
 |---|---|---|---|---|---|---|
-| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 60 in 83 lines |
-| Cherniss, English with Greek | 77 of 81 | 58 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 46 in 83 lines |
+| Cherniss, English with Greek | 78 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
 | Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
-| Bonitz | 111 of 111 | 223 of 237 | 212 of 231 | 246 of 246 | 222 of 222 | 139 in 250 lines |
+| Bonitz | 111 of 111 | 223 of 237 | 214 of 231 | 246 of 246 | 222 of 222 | 104 in 250 lines |
 
 The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek
-that Kraken read as Latin letters. Others, on the pages we looked at, fell on italic, running
-heads and raised note numbers. In Bonitz, of 137 flags at the old threshold, 52 were at the
-first or last letter of a line, mostly where a margin line number (5, 10, 15) stands inside
-the column but the Bonitz model leaves it out of its reading, and 29 were on lines Kraken
-found that no ruling matched.
+that Kraken read as Latin letters. Before this version, Wallace had 60 false flags, Cherniss
+196 and Bonitz 139, with the same catches (Cherniss 77 of 81 letters, 58 of 60 stops).
+The change that lowered them: italic words get italic sorts, raised note numbers get raised
+sorts, ink of another line on the same baseline (a page number beside a running head) is
+not read as the line's own, and margin line numbers are taken out of the strip. A styled
+sort learned from fewer than 20 samples is too blurry to judge by, so the check sets it as
+its roman sort. That is why Cherniss, whose italic and raised numbers are few, does not
+improve: its 196 flags are mostly Greek read as Latin.
 
 ## Limits
 
 - Printed type only, one typeface at a time. Not handwriting.
 - It misses letters that differ in a small part: u/n and e/c most often. In Bonitz, whose comma
   tails are faint, it missed 14 of 237 stops set for commas.
-- Ink the OCR model left out of a line, such as a margin line number inside the column, is
-  flagged like any missing letter. So is a raised note number read as a plain digit.
+- Ink the OCR model left out of a line is flagged like any missing letter. Margin line
+  numbers are taken out where three or more lines of a column have one at the same place;
+  a lone number is not.
 - Letterspaced words need the OCR model's own letter positions. Where the input has none
   (training files often have none), the tool spreads the letters across the word, and in a
   letterspaced word they fall out of step.
@@ -261,9 +265,11 @@ found that no ruling matched.
   flags many words in the other.
 - It does not check spaces, or marks that look the same in the ink but are written
   differently (two commas for „). The marks table handles the second.
-- Italic, small capitals and bold need sorts of their own, and this version has none: it
-  learns them as if they were roman, which blurs the roman letters a little and raises false
-  flags on those words. Learn from pages with little italic.
+- Italic words and raised note numbers have sorts of their own, found by slant and by how far
+  the ink stands over the baseline. Small capitals and bold do not: they are learned as if they
+  were roman. A book whose own letters slant (Bonitz's Greek) gets no italic sorts. A styled
+  sort with fewer than 20 samples is checked as its roman sort, so errors in rare italic
+  letters are judged as roman ones.
 - Two columns only, cut at the clearest paper between 15% and 85% of the page's width. A page
   with a white channel inside a column as clear as the gutter can be cut in the wrong place.
 - Line numbers in the gutter are taken off a line only where three or more stand one under

@@ -407,6 +407,15 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
     return out
 
 
+def beside(l: dict, lines: list[dict], scale: float = 1.) -> list[dict]:
+    """The lines of the block that stand on the same line of the page as `l`, clear of it to its
+    left or right (a page number beside a running head): their ink is not `l`'s."""
+    h, gap = l['box'][3] - l['box'][1], max(10, 6 / scale)       # clear in scan pixels by more than the mask's 4 enlarged ones
+    return [m for m in lines if m is not l
+            and min(l['box'][3], m['box'][3]) - max(l['box'][1], m['box'][1]) > .5 * min(h, m['box'][3] - m['box'][1])
+            and (m['box'][0] >= l['box'][2] + gap or m['box'][2] <= l['box'][0] - gap)]
+
+
 def columns(image: Path, lines: list[dict], scale: float | None = None, name: str = '',
             least: int = 1, skipped: list | None = None, ratio: float | None = None) -> list[list[dict]]:
     """Each block of the page as a column ready for `typefit`: its ink enlarged or shrunk so the line
@@ -451,7 +460,8 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
                 continue
             rows.append({'id': l['id'], 'use': l['use'], 'text': l['text'], 'read': l['read'], 'edge': l.get('edge'),
                          'box': ((l['box'][1] - y0) * scale, (l['box'][3] - y0) * scale),
-                         'gx': [((a + c) / 2 - x0) * scale for a, c in l['x']]})
+                         'gx': [((a + c) / 2 - x0) * scale for a, c in l['x']],
+                         'mask': [((m['box'][0] - x0) * scale, (m['box'][2] - x0) * scale) for m in beside(l, ls, scale)]})
         if rows:
             col = tf.cut_lines(gray, rows, f'{name}{b}')
             for l, r in zip(col, rows):
