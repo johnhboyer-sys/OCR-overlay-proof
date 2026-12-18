@@ -1,1 +1,277 @@
 # OCR-overlay-proof
+
+Check an OCR transcription against the scan it came from by setting the transcription in the
+book's own type and laying it over the ink.
+
+The tool learns the type from the scan: it cuts out every copy of each letter and averages them
+into one picture. It then sets each line of the transcription in those letters, in the same
+places, and prints the scan in blue with the transcription in red on top. Where the two agree
+they make dark purple, or black where the ink is heavy. Red or blue standing alone is a
+difference.
+
+![A line with one wrong letter: the e of "est" shows blue and red](docs/example.png)
+
+It also checks every letter itself, and lists the places where the ink fits another letter
+better than the one the transcription has.
+
+It compares shapes and knows no language, so it cannot "correct" a misprint the way a reader
+or a language model will. It is meant to sit beside them.
+
+## On a real page
+
+Page 218 of Bonitz's *Index Aristotelicus* (1870), as a language model (GPT-6-Astra) read it
+from the scan, set in Bonitz's type over the scan:
+
+![The model typed πχ 14 where the book has πγ 14: the χ stands in red](docs/bonitz-218-R53.png)
+*πχ 14 for πγ 14.*
+
+![The model typed ἔτȣς where the book has ȣ̔́τως: red and blue part over the word](docs/bonitz-218-R01.png)
+*ἔτȣς for ȣ̔́τως.*
+
+![The model left out a word: the book's ἢ stands in blue alone](docs/bonitz-218-L50.png)
+*A word left out: the book's ἢ shows blue alone.*
+
+![The model typed ἢ where the book has ϗ̀ (καί)](docs/bonitz-218-R08.png)
+*ἢ for ϗ̀ (καί).*
+
+The model's text differs from the book in 22 of the page's 122 lines. The check flagged all
+22, each at the wrong letter or the gap, and left 82 lines unflagged. Of the 113 flags, 47 fell
+on one line whose letters Kraken had placed badly.
+
+How it was run: Kraken, with a model trained on Bonitz, gave the line and letter positions,
+and the model's text went in as rulings. Its spacing in citations and its column letters
+(written raised, as Bonitz prints them) were first changed to the book's; its letters were
+left as it read them. The type was learned in another project from the whole book's corrected
+text, this page with it. That project pools Greek capitals with their Latin twins (one piece
+of type served both), so a copy of the type gives each Greek capital its twin's shape.
+
+## The easy way
+
+You need no programming. Put your scans in a folder, open a coding agent there (Claude Code or
+Codex), and paste:
+
+> Use https://github.com/johnhboyer-sys/OCR-overlay-proof to proofread the scans in this
+> folder. Follow its AGENTS.md.
+
+The agent installs the tool, reads the pages, and makes the overlay. It asks you only what needs
+your eye, with pictures, and you tell it corrections in plain words.
+
+## What you need
+
+- A clean scan of a printed book in one typeface. It has been used at 182 to 400 dpi.
+- Line positions for each page, from Kraken, eScriptorium, Transkribus, or any OCR that exports
+  ALTO or PAGE XML. The text in the file is the transcription that gets checked.
+- A few pages whose text you have checked by hand, to learn the type from. Five pages were
+  enough in one test (below), except for digits the five pages did not include.
+
+## Install
+
+```
+pip install git+https://github.com/johnhboyer-sys/OCR-overlay-proof
+```
+
+Python 3.10 or later; needs only numpy and Pillow.
+
+## Use
+
+Put each scan beside its lines file, with the same name: `p012.png` and `p012.xml`.
+
+```
+overlay-proof marks pages/ --out marks           # how the OCR wrote each mark, once a book
+overlay-proof learn checked/ --type type.npz     # learn from pages whose text is checked
+overlay-proof check pages/ --type type.npz       # overlay pages and a list of flags
+overlay-proof measure test/ --type type.npz      # plant errors on checked pages not learned from
+```
+
+`marks` lists every mark the OCR wrote (comma, stop, quotation marks, the hyphen sign) with
+pictures of it from the scan, in `marks/marks.html`, and a table, `marks/marks.tsv`. Some OCR
+models write marks their own way: Kraken's CATMuS writes ¬ for a line-end hyphen and two commas
+for „. The overlay cannot catch these, since the ink is the same however the mark is typed.
+Where the print's mark differs, put its form in the table's `write as` column, then give
+`--marks marks/marks.tsv` to `learn`, `check` and `measure`. A space in `write as` is kept, and
+you can add rows of your own with spaces in them (`,, ` written as ` „` moves the space). Only
+lines still in the OCR's own reading are changed.
+
+`learn` also writes `type.png`, a sheet of every letter it learned with the number of copies
+it saw. Look at it before trusting the type. Letters seen fewer than five times are drawn but
+not used to judge.
+
+`check` writes `overlay/index.html` (one line per card; hold the space bar or press `o` to see
+the scan alone) and `overlay/flags.tsv`. The overlay page marks nothing, so that a person
+reading it is not steered. Add `--show-flags` to list the program's own flags under each line.
+
+`overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
+
+## How many pages to learn from
+
+Give `learn` as many pages as you like. More pages help in three ways (figures for John of St.
+Thomas are under "How well it works"):
+
+- Common letters: five pages are enough. 74 pages caught 1,017 of 1,024 wrong letters; five
+  caught 1,010.
+- Rare letters: more pages help most here. A letter needs five copies before the check trusts
+  it. The five pages had no 0, 4 or 8, and the five-page type caught 9 of 37 wrong digits
+  against 37 of 37. `learn` names the letters it saw fewer than five times.
+- False flags: 3.3 a column from 74 pages, 5.5 from five.
+
+Pages chosen to hold the rare letters help more than pages added at random: many of the 74 were
+chosen for rare capitals, digits and œ. Learning time grows with the number of pages; five took
+about three minutes on a laptop.
+
+The same holds for training the OCR model: most of what the trained model still got wrong was
+the low quotation mark „, which its five pages hardly had.
+
+## Starting from nothing
+
+You do not need a good OCR model to begin. The type can be learned from a stock model's raw
+reading, and the overlay then helps you correct it. Each round improves both the model and the
+type.
+
+1. Read five pages with a stock model (for Latin print, Kraken's CATMuS-Print). Choose pages
+   that between them have every digit and capital.
+2. Run `marks` on them and fill in the table: say how each mark the model writes its own way
+   should be written. This is a style choice and takes a few minutes.
+3. Learn the type from that raw reading, with `--marks`.
+4. Correct the five pages on the overlay page. That gives you five pages of ground truth.
+5. Train the OCR model further on those pages, and read the rest of the book again with it.
+6. Learn the type again, from the corrected pages.
+7. Check more pages, correct them, add them to the ground truth, and go round again.
+
+Do not check a page with a type learned from that page's own uncorrected text: split the pages,
+learn from one half and check the other. The overlay does not make the first pages perfect by
+itself. It misses u/n and e/c, letters too rare to judge, and italics, so read those pages with
+care.
+
+Corrections go in a rulings file, one JSON line per corrected line:
+`{"page": "p012", "id": "LINE ID", "text": "the line as printed"}`. Give `--rulings
+rulings.jsonl` to `learn` and `check` to put them in place. The overlay page shows the lines
+but does not yet take corrections: write them in the file, or have a coding agent write them
+(see "The easy way"). `overlay-proof export PAGES --rulings rulings.jsonl --out gt` writes every
+line of pages you have read through as an image with its text beside it, the form Kraken's
+trainer reads with `ketos train -f path`.
+
+Lines the tool cannot set (a block of one or two lines, a line with no text) are listed in
+`flags.tsv` as "not set", for a person to read on the scan.
+
+## How well it works
+
+Measured by planting one error at a time in lines whose text is known to be right, on pages
+the type was not learned from.
+
+**Bonitz, *Index Aristotelicus* (1870), Greek and Latin, 400 dpi.** Type learned from 44
+columns:
+
+| wrong accent | wrong letter | stop for comma | wrong digit | dropped letter | added letter | false flags |
+|---|---|---|---|---|---|---|
+| 289 of 289 | 301 of 305 | 279 of 291 | 246 of 246 | 297 of 305 | 303 of 305 | about 7 a column |
+
+**John of St. Thomas, Reiser's edition (1930s), Latin, 182 to 200 ppi.**
+
+| type learned from | wrong letter | stop for comma | wrong digit | false flags |
+|---|---|---|---|---|
+| 74 pages | 1,017 of 1,024 | 507 of 507 | 37 of 37 | 3.3 a column |
+| 5 pages | 1,010 of 1,024 | 507 of 507 | 9 of 37 | 5.5 a column |
+
+The five pages had no 0, 4 or 8, so the five-page type could not check most digits.
+
+Both were measured with the code each book used.
+
+**This tool, with nothing checked by hand.** Same book, pages 82, 231, 370, 862 and 869 read by
+a stock Kraken model (CATMuS-Print Large), its raw reading used as the text to learn from;
+tested on pages 103 and 115:
+
+| wrong letter | stop for comma | dropped letter | added letter | dot (in/m) | wrong digit |
+|---|---|---|---|---|---|
+| 183 of 185 | 121 of 122 | 188 of 190 | 190 of 190 | 281 of 284 | 1 of 5 |
+
+It raised 80 flags on the two pages (20 a column). Because the text is raw OCR, some of these
+are real misreadings the check found (*pramissa* for *præmissa*, *aque* for *æque*). Most of
+the rest are italic, small capital and letterspaced words, which this version does not learn.
+
+**One round of the loop, same book.** The text of all seven pages was checked line by line in
+another project: our transcription, a fine-tuned Kraken and Claude agreed on 676 lines, and a
+person ruled 10 more. That text was the answer key.
+
+Kraken, reading pages 103 and 115 line by line (¬ counted as a hyphen):
+
+| model | letters wrong | lines with an error |
+|---|---|---|
+| CATMuS-Print Large, stock | 79 of 6,282 (1.3%) | 39 of 189 |
+| the same, trained on the five corrected pages | 35 of 6,282 (0.6%) | 18 of 189 |
+
+Training took six minutes on a laptop's processor. Most of what is left is the low quote „,
+which the five pages hardly have.
+
+The type learned from the corrected pages caught no more planted errors than the type learned
+from raw Kraken (wrong letter 177 against 178 of 181, stop 117 of 118 each), and raised about as
+many false flags (77 against 70). Raw OCR is good enough to learn the type from.
+
+On the 27 lines stock Kraken got wrong, the type learned from the corrected pages flagged all 9
+misread letters (*aque*, *pramissa*, *Iy* for *ly*, *I* for *1*, and gutter numbers read into
+the line); the raw type missed *Iy*. It flagged none of the other 18: quote marks Kraken writes
+its own way (two commas for „, a straight quote for ”) and spaces missing after «.
+A marks table filled in from the pictures (six rows, and two more added by hand for spacing)
+fixed 15 of these 18, leaving 12 wrong lines of 188, most of them misread letters.
+
+**Other books, this tool.** Three English books, nothing checked by hand: each type learned
+from five page sides read by stock Kraken (CATMuS-Print Large), its raw reading as the text,
+and errors planted in two other page sides. And Bonitz again with this tool: type learned
+from 44 columns, letters placed where the Bonitz Kraken model put them, the corrected text as
+rulings, errors planted in four other columns. Planted errors caught, and flags on lines with
+no planted error:
+
+| book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
+|---|---|---|---|---|---|---|
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 60 in 83 lines |
+| Cherniss, English with Greek | 77 of 81 | 58 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
+| Bonitz | 111 of 111 | 223 of 237 | 212 of 231 | 246 of 246 | 222 of 222 | 139 in 250 lines |
+
+The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek
+that Kraken read as Latin letters. Others, on the pages we looked at, fell on italic, running
+heads and raised note numbers. In Bonitz, of 137 flags at the old threshold, 52 were at the
+first or last letter of a line, mostly where a margin line number (5, 10, 15) stands inside
+the column but the Bonitz model leaves it out of its reading, and 29 were on lines Kraken
+found that no ruling matched.
+
+## Limits
+
+- Printed type only, one typeface at a time. Not handwriting.
+- It misses letters that differ in a small part: u/n and e/c most often. In Bonitz, whose comma
+  tails are faint, it missed 14 of 237 stops set for commas.
+- Ink the OCR model left out of a line, such as a margin line number inside the column, is
+  flagged like any missing letter. So is a raised note number read as a plain digit.
+- Letterspaced words need the OCR model's own letter positions. Where the input has none
+  (training files often have none), the tool spreads the letters across the word, and in a
+  letterspaced word they fall out of step.
+- A book in two scripts wants an OCR model that reads both. With a model for one, the overlay
+  flags many words in the other.
+- It does not check spaces, or marks that look the same in the ink but are written
+  differently (two commas for „). The marks table handles the second.
+- Italic, small capitals and bold need sorts of their own, and this version has none: it
+  learns them as if they were roman, which blurs the roman letters a little and raises false
+  flags on those words. Learn from pages with little italic.
+- Two columns only, cut at the clearest paper between 15% and 85% of the page's width. A page
+  with a white channel inside a column as clear as the gutter can be cut in the wrong place.
+- Line numbers in the gutter are taken off a line only where three or more stand one under
+  another; a lone number stays in the text.
+- In the marks table, where two rows could match, the one that starts first wins.
+- ALTO positions must be in pixels.
+- The text it learns from need not be checked: a stock model's raw reading taught as good a
+  type as corrected text did (above). Learn from pages other than the ones you check.
+
+## Tests
+
+```
+uv run --with pytest --with numpy --with pillow --no-project pytest tests -q
+```
+
+## Where it came from
+
+The method was worked out on Bonitz's *Index Aristotelicus* and then used on John of St.
+Thomas, both for [aristotle-reader](https://github.com/johnhboyer-sys/aristotle-reader). This
+repository joins the two versions into one tool.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
