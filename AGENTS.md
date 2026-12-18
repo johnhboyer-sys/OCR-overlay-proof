@@ -20,6 +20,13 @@ name: `p012.png` and `p012.xml`.
 
 ## 2. Install
 
+The tool runs on Linux, Mac and Windows (Python 3.10 or later). On Windows, write
+`.venv\Scripts\` where these commands say `.venv/bin/`.
+
+Kraken's makers support Linux and Mac only. On Windows, run Kraken inside WSL (Windows'
+own Linux: `wsl --install` in an administrator PowerShell, then restart) and the tool wherever
+is easier: the files Kraken writes can be read from either side.
+
 ```
 python3 -m venv .venv && .venv/bin/pip install "git+https://github.com/johnhboyer-sys/OCR-overlay-proof"
 ```

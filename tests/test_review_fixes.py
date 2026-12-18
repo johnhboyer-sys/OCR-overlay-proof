@@ -129,15 +129,25 @@ def test_skipped_lines_are_listed(tmp_path):
     pages.columns(ims[0], L, name='p', skipped=skipped)
     assert [(k['id'], k['why']) for k in skipped] == [(L[3]['id'], 'no text')]
     skipped = []
-    assert pages.columns(ims[0], L[:2], name='p', skipped=skipped) == []
+    assert pages.columns(ims[0], L[:2], name='p', skipped=skipped, least=3) == []
     assert len(skipped) == 2 and skipped[0]['why'].startswith('block of 2')
 
 
 def test_check_refuses_when_nothing_is_set(tmp_path):
     ims = synth.book(tmp_path / 'b', pages=1, lines=6)
-    L = [json.loads(x) for x in ims[0].with_suffix('.jsonl').read_text().splitlines()][:2]
+    L = [json.loads(x) for x in ims[0].with_suffix('.jsonl').read_text().splitlines()]
+    for x in L:
+        x['text'] = ''
     ims[0].with_suffix('.jsonl').write_text(''.join(json.dumps(x) + '\n' for x in L))
     with pytest.raises(SystemExit, match='no line could be set'):
+        cli.main(['learn', str(ims[0]), '--type', str(tmp_path / 't.npz')])
+
+
+def test_learn_says_when_there_is_too_little(tmp_path):
+    ims = synth.book(tmp_path / 'b', pages=1, lines=6)
+    L = [json.loads(x) for x in ims[0].with_suffix('.jsonl').read_text().splitlines()][:1]
+    ims[0].with_suffix('.jsonl').write_text(''.join(json.dumps(x) + '\n' for x in L))
+    with pytest.raises(SystemExit, match='too little text'):
         cli.main(['learn', str(ims[0]), '--type', str(tmp_path / 't.npz')])
 
 

@@ -320,18 +320,20 @@ def fit(l: dict, ty_T, r, q, idx, starts=(('now', 2), ('chain', 2))) -> None:
 class Type:
     """The learned sorts: pictures, places and widths."""
 
-    def __init__(self, sorts, T, off, r, q, count):
+    def __init__(self, sorts, T, off, r, q, count, ratio=float('nan')):
         self.sorts, self.T, self.off, self.r, self.q, self.count = list(sorts), T, off, r, q, count
+        self.ratio = float(ratio)       # the book's line pitch over its letter height, when learned
         self.idx = {c: i for i, c in enumerate(self.sorts)}
 
     def save(self, path: Path) -> None:
         np.savez_compressed(path, sorts=np.array(self.sorts), T=self.T.astype(np.float32),
-                            off=self.off, r=self.r, q=self.q, count=self.count)
+                            off=self.off, r=self.r, q=self.q, count=self.count, ratio=np.float64(self.ratio))
 
     @classmethod
     def load(cls, path: Path) -> 'Type':
         z = np.load(path, allow_pickle=False)
-        return cls([str(s) for s in z['sorts']], z['T'], z['off'], z['r'], z['q'], z['count'])
+        return cls([str(s) for s in z['sorts']], z['T'], z['off'], z['r'], z['q'], z['count'],
+                   float(z['ratio']) if 'ratio' in z.files else float('nan'))
 
 
 def learn(columns: list[list[dict]], rounds: int = 6, log=lambda *a: None) -> Type:
@@ -341,6 +343,9 @@ def learn(columns: list[list[dict]], rounds: int = 6, log=lambda *a: None) -> Ty
     for l in used:
         cnt.update(l['ch'][i] for i in range(len(l['ch'])))
     sorts = [c for c, n in cnt.most_common() if n >= MIN_SAMPLES]
+    if not sorts:
+        raise ValueError(f'too little text to learn from: no letter is seen {MIN_SAMPLES} times '
+                         f'({sum(cnt.values())} letters in {len(used)} lines); give more pages')
     idx = {c: i for i, c in enumerate(sorts)}
     n, xx = len(sorts), np.arange(-HALF, HALF + 1)
     window = np.exp(-(np.abs(xx) / 16.) ** 4).astype(np.float32)
@@ -600,7 +605,7 @@ def set_column(column: list[dict], ty: Type) -> Type:
     for l in column:
         l.pop('nb', None)
         place(l, ty.idx, ty.off)
-    here = Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count)
+    here = Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count, ty.ratio)
     for turn in range(4):
         for l in column:
             fit(l, here.T, ty.r, ty.q, ty.idx,

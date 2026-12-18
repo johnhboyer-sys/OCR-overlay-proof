@@ -196,7 +196,8 @@ def read_lines(path: Path) -> list[dict]:
 
 
 def pitch(lines: list[dict]) -> float:
-    """The usual distance between one line and the next, in the scan's pixels."""
+    """The usual distance between one line and the next, in the scan's pixels: within blocks, or,
+    where every block is a single line, between lines that stand one over another on the page."""
     gaps = []
     by = {}
     for l in lines:
@@ -206,9 +207,67 @@ def pitch(lines: list[dict]) -> float:
         gaps += list(np.diff(ys))
     gaps = [g for g in gaps if g > 0]
     if not gaps:
-        return float(np.median([l['box'][3] - l['box'][1] for l in lines]))
+        L = sorted(lines, key=lambda l: l['box'][1] + l['box'][3])
+        gaps = [(b['box'][1] + b['box'][3] - a['box'][1] - a['box'][3]) / 2 for a, b in zip(L, L[1:])
+                if min(a['box'][2], b['box'][2]) > max(a['box'][0], b['box'][0])]
+        gaps = [g for g in gaps if g > 0]
+    if not gaps:
+        return float('nan')
     g = float(np.median(gaps))
     return float(np.median([x for x in gaps if x < 1.6 * g]))       # a blank line between paragraphs is not the pitch
+
+
+def letter_height(image: Path, lines: list[dict]) -> float:
+    """The height of the small letters (x, n, o), measured in the ink: on each line, the unbroken
+    band of dark rows around the darkest.  Median over the lines, in the scan's pixels."""
+    from PIL import Image
+    g = 255 - np.asarray(Image.open(image).convert('L'), np.float32)
+    hs = []
+    for l in lines:
+        x0, y0, x1, y1 = (int(v) for v in l['box'])
+        if x1 - x0 < 20 or y1 <= y0:
+            continue
+        prof = g[max(0, y0 - 8):y1 + 8, max(0, x0):x1].mean(1)
+        prof = prof - np.percentile(prof, 10)
+        if prof.max() <= 0:
+            continue
+        half = .5 * prof.max()
+        a = b = int(prof.argmax())
+        while a > 0 and prof[a - 1] > half:
+            a -= 1
+        while b < len(prof) - 1 and prof[b + 1] > half:
+            b += 1
+        # the crossings to a fraction of a row, so that pages of one book agree closely
+        fa = (prof[a] - half) / max(prof[a] - prof[a - 1], 1e-6) if a > 0 else 0
+        fb = (prof[b] - half) / max(prof[b] - prof[b + 1], 1e-6) if b < len(prof) - 1 else 0
+        hs.append(b - a + 1 + min(fa, 1) + min(fb, 1) - 1)
+    return float(np.median(hs)) if hs else float('nan')
+
+
+BODY = 2.2      # line pitch over letter height when the book gives none (Reiser: 29 over 13.5)
+CLOSE = (1.5, 3.0)      # pitch over letter height on a page of lines set close
+
+
+def book_ratio(pages_lines: list[tuple[Path, list[dict]]]) -> float:
+    """The book's line pitch over its letter height, from its pages of close-set lines."""
+    r = [p / x for img, L in pages_lines if L for p, x in [(pitch(L), letter_height(img, L))]
+         if np.isfinite(p) and np.isfinite(x) and CLOSE[0] <= p / x <= CLOSE[1]]
+    return float(np.median(r)) if r else float('nan')
+
+
+def body(image: Path, lines: list[dict], ratio: float | None = None) -> float:
+    """What the scale is set from: the line pitch where the lines are set close, as most book
+    pages are; where they stand far apart (verse, double spacing, headings) or alone, the
+    height of the letters times the book's own ratio (`ratio`, else BODY), so that the letters
+    come out the same size either way."""
+    p, x = pitch(lines), letter_height(image, lines)
+    if np.isnan(x):
+        if np.isnan(p):
+            raise ValueError(f'{image}: no line to measure the type by')
+        return p
+    if np.isnan(p) or not CLOSE[0] * x <= p <= CLOSE[1] * x:
+        return (ratio if ratio and np.isfinite(ratio) else BODY) * x
+    return p
 
 
 def _cut(l: dict, keep) -> dict | None:
@@ -308,23 +367,23 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
 
 
 def columns(image: Path, lines: list[dict], scale: float | None = None, name: str = '',
-            least: int = 3, skipped: list | None = None) -> list[list[dict]]:
+            least: int = 1, skipped: list | None = None, ratio: float | None = None) -> list[list[dict]]:
     """Each block of the page as a column ready for `typefit`: its ink enlarged or shrunk so the line
     pitch is `typefit.PITCH`, and its lines cut along their baselines.  Lines that cannot be set
-    are listed in `skipped` as {page, id, why, read, text}: a block of fewer than `least` lines
-    (running heads, page numbers, but also any short block), or a line with no reading or text."""
+    are listed in `skipped` as {page, id, why, read, text}: a line with no reading or text, or
+    one in a block of fewer than `least` lines."""
     skip = (lambda l, why: skipped.append({'page': name, 'id': l['id'], 'why': why, 'read': l['read'],
                                             'text': l['text']})) if skipped is not None else (lambda l, why: None)
     from PIL import Image
     im = Image.open(image).convert('L')
     if scale is None:
-        scale = tf.PITCH / pitch(lines)
+        scale = tf.PITCH / body(image, lines, ratio)
     out = []
     blocks = {}
     for l in lines:
         blocks.setdefault(l['block'], []).append(l)
     for b, ls in blocks.items():
-        if len(ls) < least:                            # running heads, page numbers: too few lines to set
+        if len(ls) < least:
             for l in ls:
                 skip(l, f'block of {len(ls)} line{"s" * (len(ls) > 1)}')
             continue

@@ -33,3 +33,9 @@ def test_table_round_trip(tmp_path: Path):
     rows[1] = rows[1].rsplit('\t', 1)[0] + '\tX'
     tsv.write_text('\n'.join(rows) + '\n', encoding='utf-8')
     assert marks.load(tsv)[first] == 'X'
+
+
+def test_table_saved_by_a_windows_editor(tmp_path):
+    t = tmp_path / 'm.tsv'
+    t.write_bytes('\ufeffocr writes\ttimes\twrite as\r\n,,\t3\t„\r\n«\t2\t« \r\n'.encode('utf-8'))
+    assert marks.load(t) == {',,': '„', '«': '« '}

@@ -60,7 +60,8 @@ def _lines(scan: Path, split: int) -> list[dict]:
 
 
 def _columns(scans: list[Path], use: bool | None, scale: float | None, log, split: int = 1,
-             table: dict | None = None, ruled: dict | None = None, skipped: list | None = None) -> list[list[dict]]:
+             table: dict | None = None, ruled: dict | None = None, skipped: list | None = None,
+             ratio: float | None = None) -> list[list[dict]]:
     """use=True: every line is checked text, unless a JSON lines file says otherwise.  None: as
     the lines file says.  Rulings put the person's text in place and mark those lines checked."""
     cols, names = [], _names(scans)
@@ -73,7 +74,7 @@ def _columns(scans: list[Path], use: bool | None, scale: float | None, log, spli
                 l['use'] = l['use'] if l.get('use_given') else use
         if ruled:
             rulings.apply(L, names[s], ruled, only_ruled=False)
-        cols += pages.columns(s, L, scale, name=names[s], skipped=skipped)
+        cols += pages.columns(s, L, scale, name=names[s], skipped=skipped, ratio=ratio)
         log(f'{s.name}: {len(L)} lines')
     return cols
 
@@ -134,9 +135,15 @@ def main(argv=None) -> None:
         result = {'table': str(tsv), 'page': str(page), 'marks': listed}
 
     elif a.do == 'learn':
-        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table, ruled, skipped)
+        scans = _scans(a.scans)
+        ratio = pages.book_ratio([(s, _lines(s, a.columns)) for s in scans])
+        cols = _columns(scans, True, a.scale, log, a.columns, table, ruled, skipped, ratio)
         nothing_set(cols)
-        ty = check.learn(cols, log=log)
+        try:
+            ty = check.learn(cols, log=log)
+        except ValueError as e:
+            raise SystemExit(str(e))
+        ty.ratio = ratio
         ty.save(a.type)
         picture.sheet(ty, a.type.with_suffix('.png'))
         rare = [s for s, n in zip(ty.sorts, ty.count) if n < tf.MIN_CHECK]
@@ -150,7 +157,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'check':
         ty = tf.Type.load(a.type)
-        cols = _columns(_scans(a.scans), None, a.scale, log, a.columns, table, ruled, skipped)
+        cols = _columns(_scans(a.scans), None, a.scale, log, a.columns, table, ruled, skipped, ty.ratio)
         nothing_set(cols)
         done = check.check(cols, ty)
         a.out.mkdir(parents=True, exist_ok=True)
@@ -176,7 +183,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)
-        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table, ruled, skipped)
+        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table, ruled, skipped, ty.ratio)
         nothing_set(cols)
         m = check.measure(cols, ty, seed=a.seed, log=log)
         if not m['lines']:

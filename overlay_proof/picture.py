@@ -6,6 +6,7 @@ Taken from the Bonitz overlay page (bonitz-text, `bonitz_pipeline/overlay_review
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
 import numpy as np
@@ -94,7 +95,7 @@ def page(columns: list[tuple[list[dict], tf.Type]], out: Path, title: str, show_
     cards = []
     for col, here in columns:
         for l in col:
-            stem = f"{l.get('page', '')}-{l['id']}".strip('-')
+            stem = re.sub(r'[^\w.-]', '_', f"{l.get('page', '')}-{l['id']}".strip('-'))   # Windows refuses : ? * and the like
             ims = line_images(l, here)
             save(ims['both'], out / 'img' / f'{stem}-both.png')
             save(ims['ink'], out / 'img' / f'{stem}-ink.png')

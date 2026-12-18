@@ -107,7 +107,7 @@ def load(path: Path) -> dict[str, str]:
     """{ocr writes: write as}, every row.  Rows left as they are matter too: a longer mark kept
     as it is (,,) is not broken up by a shorter one changed (,)."""
     out = {}
-    for row in open(path, encoding='utf-8').read().split('\n')[1:]:
+    for row in open(path, encoding='utf-8-sig', newline='').read().splitlines()[1:]:   # Notepad's BOM and CRLF
         if row.strip():
             k, _, *rest = row.split('\t')
             if k:

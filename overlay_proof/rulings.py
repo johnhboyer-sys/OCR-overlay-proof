@@ -8,6 +8,7 @@ from it, and `export` writes it out for training an OCR model.
 from __future__ import annotations
 
 import json
+import re
 import time
 import unicodedata
 from pathlib import Path
@@ -61,7 +62,7 @@ def export(scan: Path, lines: list[dict], page: str, ruled: dict, out: Path, sid
             continue
         x0, y0, x1, y1 = l['box']
         box = (max(0, int(x0) - side), max(0, int(y0) - pad), min(im.width, int(x1) + side), min(im.height, int(y1) + pad))
-        stem = f'{page}-{l["id"]}'
+        stem = re.sub(r'[^\w.-]', '_', f'{page}-{l["id"]}')       # Windows refuses : ? * and the like
         im.crop(box).save(out / f'{stem}.png')
         (out / f'{stem}.gt.txt').write_text(text, encoding='utf-8')
         n += 1

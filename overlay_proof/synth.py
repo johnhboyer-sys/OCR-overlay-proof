@@ -44,8 +44,9 @@ def font(size: int, path: str | None = None):
 
 
 def page(out: Path, lines: list[str], size: int = 28, pitch: int = 40, seed: int = 0,
-         font_path: str | None = None, margin: int = 60) -> Path:
-    """Draw the lines at twice the size and shrink, for soft edges; then a little noise."""
+         font_path: str | None = None, margin: int = 60, own_blocks: bool = False) -> Path:
+    """Draw the lines at twice the size and shrink, for soft edges; then a little noise.  With
+    `own_blocks` each line is a block of its own, as an OCR lays out verse or headings."""
     from PIL import Image, ImageDraw, ImageFilter
     big, f = 2, font(2 * size, font_path)
     w = margin * 2 + max(int(f.getlength(t)) for t in lines) // big + 20
@@ -65,7 +66,7 @@ def page(out: Path, lines: list[str], size: int = 28, pitch: int = 40, seed: int
             jit = rng.normal(0, 1.2)                               # the OCR's places are rough
             xs.append([(a / big) + jit, (b / big) + jit])
         top = y / big - size * .8
-        rows.append({'id': f'l{n:03d}', 'block': 'b0',
+        rows.append({'id': f'l{n:03d}', 'block': f'b{n}' if own_blocks else 'b0',
                      'box': [margin, round(top, 1), margin + f.getlength(t) / big, round(y / big + size * .3, 1)],
                      'read': t, 'x': [[round(a, 1), round(b, 1)] for a, b in xs], 'text': t, 'use': True})
     im = im.filter(ImageFilter.GaussianBlur(1.2)).resize((w, h), Image.LANCZOS)
