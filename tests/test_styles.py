@@ -167,7 +167,7 @@ def test_a_styled_letter_the_type_lacks_is_set_as_its_roman_sort_when_checking()
 
 def test_one_line_does_not_make_a_column_of_margin_numbers():
     col = [_strip(200, 700) for _ in range(3)]
-    for l, x in ((col[0], 80), (col[0], 140), (col[1], 110)):       # two separate blobs on one line, one on another
-        l['P'][:, x:x + 20] = 1
+    for l, x in ((col[0], 80), (col[0], 100), (col[1], 90)):        # three blobs near one place, on two lines
+        l['P'][:, x:x + 10] = 1
     tf.margins(col)
-    assert col[0]['P'][:, 80:100].sum() > 0 and col[0]['P'][:, 140:160].sum() > 0
+    assert all(l['P'][:, x:x + 10].sum() > 0 for l, x in ((col[0], 80), (col[0], 100), (col[1], 90)))

@@ -20,6 +20,7 @@ def load(path: Path | None) -> dict[tuple[str, str], dict]:
         for line in open(path, encoding='utf-8'):
             if line.strip():
                 r = json.loads(line)
+                r['text'] = unicodedata.normalize('NFC', r['text'])
                 out[(r['page'], r['id'])] = r
     return out
 

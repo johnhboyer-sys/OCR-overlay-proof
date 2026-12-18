@@ -41,10 +41,15 @@ def check(columns: list[list[dict]], ty: tf.Type) -> list[tuple[list[dict], tf.T
 
 def plant(text: str, kind: str, rng: random.Random):
     """(text with one error, where, what was done, (start, end) of the change in the new text) or
-    None.  For a dropped letter the span takes in the letters on both sides of the hole."""
+    None.  For a dropped letter the span takes in the letters on both sides of the hole.  The text is
+    put in NFC first, the form `sorts_in` counts places in."""
+    text = tf.nfc(text)
     ch = [i for i, c in enumerate(text) if not c.isspace()]
     if kind == 'drop':          # from a word of two letters or more, so the words keep their numbers
-        ok = [i for i in ch if text[i].isalpha() and (text[i - 1:i].isalpha() or text[i + 1:i + 2].isalpha())]
+        bare = lambda i: text[i].isalpha() and not tf._mark(text[i])
+        before = lambda i: next((j for j in range(i - 1, -1, -1) if not tf._mark(text[j])), None)
+        after = lambda i: next((j for j in range(i + 1, len(text)) if not tf._mark(text[j])), None)
+        ok = [i for i in ch if bare(i) and any(j is not None and bare(j) for j in (before(i), after(i)))]
         if not ok:
             return None
         i = rng.choice(ok)
@@ -107,6 +112,8 @@ def sorts_in(text: str, span: tuple[int, int], loose=()) -> list[int]:
 def changed(a: str, b: str, loose=()) -> list[int]:
     """The sorts of `b` that differ from `a`'s; for letters left out, those on both sides of the hole."""
     A, B = tf.split(a, loose)[0], tf.split(b, loose)[0]
+    if not B:
+        return []
     return sorted({min(k, len(B) - 1)
                    for t, _, _, j0, j1 in tf.difflib.SequenceMatcher(None, A, B, autojunk=False).get_opcodes()
                    if t != 'equal' for k in (range(j0, j1) if j1 > j0 else (max(0, j0 - 1), j0))})

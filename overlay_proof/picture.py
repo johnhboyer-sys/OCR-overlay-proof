@@ -46,8 +46,8 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     xi, half = np.asarray(l['xi']) - cut.start, int(.3 * tf.H)
     for i in unlearned(l):
         x = xi[i]
-        lft = (xi[i - 1] + x) // 2 if i and x - xi[i - 1] < 2 * half else x - half
-        rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and xi[i + 1] - x < 2 * half else x + half
+        lft = (xi[i - 1] + x) // 2 if i and 0 < x - xi[i - 1] < 2 * half else x - half
+        rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and 0 < xi[i + 1] - x < 2 * half else x + half
         both[:, max(0, lft):max(0, rgt)] *= YELLOW
     return {'ink': grey(a), 'type': grey(b), 'both': both}
 
@@ -117,7 +117,7 @@ button{{font:14px Georgia,serif;padding:.3rem .7rem}}
 <span class="seg"><button id="overlay" aria-pressed="true">Show overlay</button><button id="scan" aria-pressed="false">Show scan only</button></span>
 <button id="save">Save corrections</button> <span id="count"></span>
 {flagnote}</header>
-<p class="how">Each line of the book is shown twice: the scan and the text laid over each other, then the text alone.
+<p class="how">Each line of the book is shown as the scan and the text laid over each other.
 Where they agree the letters are black; where they disagree you will see <b class="scan">blue</b> (only in the
 scan) or <b class="ours">red</b> (only in the text). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
 every line (or press <kbd>o</kbd>, or hold the space bar); tap or click a picture to switch that line alone.
@@ -183,13 +183,15 @@ function flip(on) {{
 overlay.addEventListener('click', () => flip(false));
 scan.addEventListener('click', () => flip(true));
 for (const pic of document.querySelectorAll('.pic')) pic.addEventListener('click', () => pic.parentElement.classList.toggle('flip'));
-let held = false;                        // the space bar shows the scan alone while held, outside the text boxes
+let held = false, was = false;          // the space bar shows the other view while held, outside boxes and buttons
 document.addEventListener('keydown', e => {{
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
   if (e.key === 'o') flip(!document.body.classList.contains('flip'));
-  if (e.key === ' ' && !e.repeat) {{ held = true; flip(true); e.preventDefault(); }}
+  if (e.key === ' ' && !e.repeat && !held) {{ was = document.body.classList.contains('flip'); held = true; flip(!was); e.preventDefault(); }}
 }});
-document.addEventListener('keyup', e => {{ if (e.key === ' ' && held) {{ held = false; flip(false); }} }});
+const back = () => {{ if (held) {{ held = false; flip(was); }} }};
+document.addEventListener('keyup', e => {{ if (e.key === ' ') back(); }});
+window.addEventListener('blur', back);
 </script></body></html>
 '''
 
@@ -197,7 +199,7 @@ document.addEventListener('keyup', e => {{ if (e.key === ' ' && held) {{ held = 
 def page(columns: list[tuple[list[dict], tf.Type]], out: Path, title: str, show_flags: bool = False,
          flags=None) -> Path:
     """One HTML file, pictures and all, a card a line: the overlay, then the text in a box the reader
-    can correct.  'Show scan only' (or o, or holding space) shows every scan alone; a click on a
+    can correct.  'Show scan only' (or o) shows every scan alone, and holding space the other view; a click on a
     picture, that line's alone.  'Save corrections' downloads the changed
     lines, and every line of pages ticked as read through, as a rulings file (see rulings.py).  With
     `show_flags`, each card lists the program's own flags beneath it; leave them off while a person
