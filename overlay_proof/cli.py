@@ -3,6 +3,7 @@
 Each scan (PNG, JPEG, TIFF) needs a lines file beside it with the same name: NAME.xml (ALTO or
 PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see pages.py).
 
+    overlay-proof marks   SCANS... --out marks          list how the OCR wrote each mark (once a book)
     overlay-proof learn   SCANS... --type type.npz      learn from pages whose text is checked
     overlay-proof check   SCANS... --type type.npz      write the overlay pages and the flags
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
@@ -17,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import check, pages, picture, synth, typefit as tf
+from . import check, marks, pages, picture, synth, typefit as tf
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
 
@@ -42,13 +43,19 @@ def _scans(args: list[str]) -> list[Path]:
     return out
 
 
-def _columns(scans: list[Path], use: bool | None, scale: float | None, log, split: int = 1) -> list[list[dict]]:
+def _lines(scan: Path, split: int) -> list[dict]:
+    L = pages.read_lines(_lines_for(scan))
+    return pages.split_columns(scan, L, split) if split > 1 else L
+
+
+def _columns(scans: list[Path], use: bool | None, scale: float | None, log, split: int = 1,
+             table: dict | None = None) -> list[list[dict]]:
     """use=True: every line is checked text.  None: as the lines file says."""
     cols = []
     for s in scans:
-        L = pages.read_lines(_lines_for(s))
-        if split > 1:
-            L = pages.split_columns(s, L, split)
+        L = _lines(s, split)
+        if table:
+            marks.rewrite(L, table)
         if use is not None:
             for l in L:
                 l['use'] = use
@@ -68,19 +75,31 @@ def main(argv=None) -> None:
         p.add_argument('--scale', type=float, help=f'enlarge the scans this much (default: to a line pitch of {tf.PITCH} px)')
         p.add_argument('--columns', type=int, default=1,
                        help='2: part lines the OCR ran across two columns, at the gutter')
+        p.add_argument('--marks', type=Path, help="the marks table (marks.tsv) filled in after 'marks'")
         if name == 'check':
             p.add_argument('--out', type=Path, default=Path('overlay'), help='folder for the pages and flags')
             p.add_argument('--show-flags', action='store_true', help="list the program's flags under each line")
         if name == 'measure':
             p.add_argument('--seed', type=int, default=1)
+    m = sub.add_parser('marks')
+    m.add_argument('scans', nargs='+', help='scan files, or folders of them')
+    m.add_argument('--columns', type=int, default=1)
+    m.add_argument('--out', type=Path, default=Path('marks'))
     d = sub.add_parser('demo')
     d.add_argument('dir', type=Path)
     a = ap.parse_args(argv)
     t0 = time.time()
     log = lambda *x: print(*x, f'({time.time() - t0:.0f}s)', file=sys.stderr, flush=True)
 
-    if a.do == 'learn':
-        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns)
+    table = marks.load(a.marks) if getattr(a, 'marks', None) else None
+    if a.do == 'marks':
+        seen = marks.survey([(s, _lines(s, a.columns)) for s in _scans(a.scans)])
+        page, tsv = marks.write(seen, a.out)
+        print(f'{len(seen)} marks -> {tsv}')
+        print(f'open {page}, fill in the "write as" column of {tsv.name}, then give --marks {tsv} to learn and check')
+
+    elif a.do == 'learn':
+        cols = _columns(_scans(a.scans), True, a.scale, log, a.columns, table)
         ty = check.learn(cols, log=log)
         ty.save(a.type)
         picture.sheet(ty, a.type.with_suffix('.png'))
@@ -92,7 +111,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'check':
         ty = tf.Type.load(a.type)
-        done = check.check(_columns(_scans(a.scans), None, a.scale, log, a.columns), ty)
+        done = check.check(_columns(_scans(a.scans), None, a.scale, log, a.columns, table), ty)
         a.out.mkdir(parents=True, exist_ok=True)
         with open(a.out / 'flags.tsv', 'w', newline='', encoding='utf-8') as fh:
             w = csv.writer(fh, delimiter='\t')
@@ -110,7 +129,7 @@ def main(argv=None) -> None:
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)
-        m = check.measure(_columns(_scans(a.scans), True, a.scale, log, a.columns), ty, seed=a.seed, log=log)
+        m = check.measure(_columns(_scans(a.scans), True, a.scale, log, a.columns, table), ty, seed=a.seed, log=log)
         print(check.report(m))
 
     elif a.do == 'demo':
