@@ -37,8 +37,8 @@ def survey(scans_lines: list[tuple[Path, list[dict]]]) -> dict[str, list[tuple]]
     return dict(sorted(seen.items(), key=lambda kv: -len(kv[1])))
 
 
-def _crop(scan: Path, l: dict, i: int, j: int, cache: dict) -> str:
-    """The mark with a little of the line either side, as a data URL."""
+def _crop(scan: Path, l: dict, i: int, j: int, cache: dict):
+    """The mark with a little of the line either side, boxed in red."""
     from PIL import Image, ImageDraw
     im = cache.get(scan) or cache.setdefault(scan, Image.open(scan).convert('RGB'))
     x0, x1 = l['x'][i][0], l['x'][j - 1][1]
@@ -47,23 +47,46 @@ def _crop(scan: Path, l: dict, i: int, j: int, cache: dict) -> str:
     box = (int(max(0, x0 - reach)), int(max(0, top - 4)), int(min(im.width, x1 + reach)), int(min(im.height, foot + 4)))
     c = im.crop(box)
     ImageDraw.Draw(c).rectangle((x0 - box[0] - 2, 0, x1 - box[0] + 2, c.height - 1), outline=(220, 40, 40))
+    return c
+
+
+def _url(im) -> str:
     buf = io.BytesIO()
-    c.save(buf, 'JPEG', quality=80)
+    im.save(buf, 'JPEG', quality=80)
     return 'data:image/jpeg;base64,' + base64.b64encode(buf.getvalue()).decode()
 
 
-def write(seen: dict[str, list[tuple]], out: Path) -> tuple[Path, Path]:
-    out.mkdir(parents=True, exist_ok=True)
+def _strip(ims: list):
+    """The pictures side by side, for an agent that opens image files."""
+    from PIL import Image
+    h = max(im.height for im in ims)
+    out = Image.new('RGB', (sum(im.width for im in ims) + 12 * (len(ims) - 1), h), 'white')
+    x = 0
+    for im in ims:
+        out.paste(im, (x, 0))
+        x += im.width + 12
+    return out
+
+
+def write(seen: dict[str, list[tuple]], out: Path) -> tuple[Path, Path, list[dict]]:
+    """marks.tsv to fill in, marks.html to look at, and img/NN.jpg, one strip of pictures a mark.
+    Returns the page, the table, and [{ocr writes, times, image}] in the table's order."""
+    (out / 'img').mkdir(parents=True, exist_ok=True)
     tsv, page = out / 'marks.tsv', out / 'marks.html'
     with open(tsv, 'w', encoding='utf-8') as fh:       # plain tabs, no quoting: the marks are the data
         fh.write('ocr writes\ttimes\twrite as\n')
         for k, at in seen.items():
             fh.write(f'{k}\t{len(at)}\t{k}\n')
-    cache, rows = {}, []
-    for k, at in seen.items():
+    cache, rows, listed = {}, [], []
+    for n, (k, at) in enumerate(seen.items()):
         step = max(1, len(at) // SHOW)
-        pics = ''.join(f'<img src="{_crop(s, l, i, j, cache)}" title="{html.escape(l["read"])}">'
-                       for s, l, i, j in at[::step][:SHOW])
+        picked = at[::step][:SHOW]
+        ims = [_crop(s, l, i, j, cache) for s, l, i, j in picked]
+        img = out / 'img' / f'{n:02d}.jpg'
+        _strip(ims).save(img, quality=85)
+        listed.append({'ocr writes': k, 'times': len(at), 'image': str(img)})
+        pics = ''.join(f'<img src="{_url(im)}" title="{html.escape(l["read"])}">'
+                       for im, (s, l, i, j) in zip(ims, picked))
         rows.append(f'<tr><td class="k">{html.escape(k)}</td><td>{len(at)}</td><td>{pics}</td></tr>')
     page.write_text(f'''<!doctype html><meta charset="utf-8"><title>Marks</title>
 <style>body{{font:15px/1.4 system-ui,sans-serif;margin:1.5em;max-width:70em}}
@@ -76,7 +99,7 @@ column of <code>{html.escape(tsv.name)}</code>, beside this page. A space you ty
 The overlay does not check spaces.</p>
 <table><tr><th>OCR writes</th><th>times</th><th>in the scan</th></tr>{"".join(rows)}</table>''',
                     encoding='utf-8')
-    return page, tsv
+    return page, tsv, listed
 
 
 def load(path: Path) -> dict[str, str]:

@@ -42,9 +42,11 @@ def apply(lines: list[dict], page: str, ruled: dict, only_ruled: bool) -> list[d
     return lines
 
 
-def export(scan: Path, lines: list[dict], page: str, ruled: dict, out: Path, pad: int = 6) -> int:
+def export(scan: Path, lines: list[dict], page: str, ruled: dict, out: Path, side: int = 4, pad: int = 2) -> int:
     """Each ruled line of the page as an image cut from the scan, with its text beside it in
-    NAME.gt.txt: the form Kraken's trainer reads with `ketos train -f path`."""
+    NAME.gt.txt: the form Kraken's trainer reads with `ketos train -f path`.  The cut reaches
+    `side` pixels past the line's ends and `pad` above and below: more takes in the lines either
+    side, which teaches the model to read them too."""
     from PIL import Image
     im = Image.open(scan).convert('L')
     out.mkdir(parents=True, exist_ok=True)
@@ -54,7 +56,7 @@ def export(scan: Path, lines: list[dict], page: str, ruled: dict, out: Path, pad
         if not r or not r['text']:
             continue
         x0, y0, x1, y1 = l['box']
-        box = (max(0, int(x0) - pad), max(0, int(y0) - pad), min(im.width, int(x1) + pad), min(im.height, int(y1) + pad))
+        box = (max(0, int(x0) - side), max(0, int(y0) - pad), min(im.width, int(x1) + side), min(im.height, int(y1) + pad))
         stem = f'{page}-{l["id"]}'
         im.crop(box).save(out / f'{stem}.png')
         (out / f'{stem}.gt.txt').write_text(r['text'], encoding='utf-8')

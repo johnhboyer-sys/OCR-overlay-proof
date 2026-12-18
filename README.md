@@ -16,6 +16,17 @@ better than the one the transcription has.
 It compares shapes and knows no language, so it cannot "correct" a misprint the way a reader
 or a language model will. It is meant to sit beside them.
 
+## The easy way
+
+You need no programming. Put your scans in a folder, open a coding agent there (Claude Code or
+Codex), and paste:
+
+> Use https://github.com/johnhboyer-sys/OCR-overlay-proof to proofread the scans in this
+> folder. Follow its AGENTS.md.
+
+The agent installs the tool, reads the pages, and makes the overlay. It asks you only what needs
+your eye, with pictures, and you tell it corrections in plain words.
+
 ## What you need
 
 - A clean scan of a printed book in one typeface. It has been used at 182 to 400 dpi.

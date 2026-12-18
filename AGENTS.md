@@ -1,0 +1,114 @@
+# Instructions for a coding agent
+
+The person who sent you here may not be a programmer. They have scans of a printed book and want
+a checked transcription. You run every command. Ask them only what needs their eye, in plain
+words, one question at a time, with the picture beside it. Never ask them to type a command.
+
+Run every command with `--json` and read its output; progress goes to standard error.
+
+## 1. Find out what they have
+
+Look in their folder. You need page images (PNG, JPEG or TIFF), or a PDF to take them from.
+Ask only what you cannot see:
+
+- Do they already have a transcription? If so, in what form (ALTO or PAGE XML, plain text)?
+- What language and script is the book?
+- Which pages are the book's own text (not title pages, plates or indexes)?
+
+Pages and lines files go in one working folder, each lines file beside its scan with the same
+name: `p012.png` and `p012.xml`.
+
+## 2. Install
+
+```
+python3 -m venv .venv && .venv/bin/pip install "git+https://github.com/johnhboyer-sys/OCR-overlay-proof"
+```
+
+If there is no transcription, also install Kraken in its own environment and fetch a model.
+For Latin-script print, CATMuS-Print Large:
+
+```
+python3 -m venv .kraken && .kraken/bin/pip install kraken
+curl -L -o catmus-print-large.mlmodel "https://zenodo.org/records/10592716/files/catmus-print-fondue-large.mlmodel?download=1"
+```
+
+(`kraken get 10.5281/zenodo.10592716` should do the same, but it was refused in one test.)
+
+## 3. Read the pages with Kraken (no transcription only)
+
+```
+.kraken/bin/kraken -a -i p012.png p012.xml segment -bl ocr -m catmus-print-large.mlmodel
+```
+
+Read five pages first, chosen between them to hold every digit and capital you can find. Set
+aside two more pages for testing. If the book is printed in two columns, pass `--columns 2`
+to every command below.
+
+## 4. The marks table
+
+```
+overlay-proof marks LEARN_PAGES --out marks --json
+```
+
+For each mark in the output, open its `image` (the mark is boxed in red). Where the print's
+mark differs from what the OCR typed (Kraken writes ¬ for a line-end hyphen and two commas for
+„), propose the print's form. Show the person each picture you want to change, with your
+proposal, and ask yes or no. Write what they approve into the `write as` column of
+`marks/marks.tsv`. Give `--marks marks/marks.tsv` to every command after this.
+
+## 5. Learn the type
+
+```
+overlay-proof learn LEARN_PAGES --type type.npz --marks marks/marks.tsv --json
+```
+
+Open `type.png` yourself. If a letter's picture is blurred or holds a piece of its neighbor,
+say so to the person. Tell them which letters were seen fewer than five times (`rare`): the
+check cannot judge those, so they should read them with care. Five pages take a few minutes.
+
+## 6. Make the overlay
+
+```
+overlay-proof check PAGES --type type.npz --marks marks/marks.tsv --out overlay --json
+```
+
+Open `overlay/index.html` for the person, or tell them where it is. Tell them how to read it:
+the scan is blue, the transcription is red, and where they agree the ink is dark; color shows a
+difference. Holding the space bar shows the scan alone.
+
+Never check a page with a type learned from that same page's uncorrected text.
+
+## 7. Corrections
+
+The person decides every reading. They will tell you corrections in chat ("p. 12, line 4:
+æque, not aque"). You may point to a place (the flags are in `overlay/flags.tsv`) and say what
+you see, but write a correction only when they approve it.
+Write each as one line of `rulings.jsonl`:
+
+```
+{"page": "p012", "id": "LINE ID", "text": "the line as printed", "was": "the line as it read"}
+```
+
+`page` is the scan's name without its extension; `id` is the line's id from `flags.tsv` or the
+lines file.
+
+## 8. Train Kraken on the corrected pages (optional)
+
+When five pages are fully corrected:
+
+```
+overlay-proof export CORRECTED_PAGES --rulings rulings.jsonl --out gt --json
+.kraken/bin/ketos train -f path -i catmus-print-large.mlmodel --resize union -o model -q early --lag 5 --min-epochs 5 -B 8 -r 0.0001 --augment gt/*.png
+```
+
+On a laptop this took six minutes for 500 lines. Read the rest of the book again with the new
+model (`model/best_*.safetensors`), learn the type again from the corrected pages, and go back
+to step 6. On the test pages, compare the old and new model's readings with the person's
+corrections and tell them how many letters each got wrong.
+
+## Rules
+
+- The person decides readings. You run commands, point to places, and propose.
+- Keep their scans and text in their folder. Do not upload them anywhere.
+- If a command fails, read its message, fix what you can, and tell them in one plain sentence
+  what went wrong only if you cannot.

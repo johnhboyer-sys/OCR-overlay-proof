@@ -23,8 +23,10 @@ def test_table_round_trip(tmp_path: Path):
     L = pages.read_lines(ims[0].with_suffix('.jsonl'))
     seen = marks.survey([(ims[0], L)])
     assert seen, 'the made-up book has stops and commas'
-    page, tsv = marks.write(seen, tmp_path / 'marks')
+    page, tsv, listed = marks.write(seen, tmp_path / 'marks')
     assert page.exists() and '<img' in page.read_text()
+    assert [m['ocr writes'] for m in listed] == list(seen)
+    assert all(Path(m['image']).exists() for m in listed)
     assert marks.load(tsv) == {}                                 # untouched table changes nothing
     first = next(iter(seen))
     rows = tsv.read_text(encoding='utf-8').splitlines()
