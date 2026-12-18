@@ -110,14 +110,39 @@ It raised 80 flags on the two pages (20 a column). Because the text is raw OCR, 
 are real misreadings the check found (*pramissa* for *præmissa*, *aque* for *æque*). Most of
 the rest are italic, small capital and letterspaced words, which this version does not learn.
 
+**One round of the loop, same book.** The text of all seven pages was checked line by line in
+another project: our transcription, a fine-tuned Kraken and Claude agreed on 676 lines, and a
+person ruled 10 more. That text was the answer key.
+
+Kraken, reading pages 103 and 115 line by line (¬ counted as a hyphen):
+
+| model | letters wrong | lines with an error |
+|---|---|---|
+| CATMuS-Print Large, stock | 79 of 6,282 (1.3%) | 39 of 189 |
+| the same, trained on the five corrected pages | 35 of 6,282 (0.6%) | 18 of 189 |
+
+Training took six minutes on a laptop's processor. Most of what is left is the low quote „,
+which the five pages hardly have.
+
+The type learned from the corrected pages caught no more planted errors than the type learned
+from raw Kraken (wrong letter 177 against 178 of 181, stop 117 of 118 each), and raised about as
+many false flags (77 against 70). Raw OCR is good enough to learn the type from.
+
+On the 27 lines stock Kraken got wrong, the type learned from the corrected pages flagged all 9
+misread letters (*aque*, *pramissa*, *Iy* for *ly*, *I* for *1*, and gutter numbers read into
+the line); the raw type missed *Iy*. It flagged none of the other 18: quote marks Kraken writes
+its own way (two commas for „, a straight quote for ”) and spaces missing after «.
+
 ## Limits
 
 - Printed type only, one typeface at a time. Not handwriting.
 - It misses letters that differ in a small part: u/n and e/c most often. In Bonitz, whose comma
   tails are faint, it missed some commas set as stops; in Reiser it caught them all.
-- It does not check spaces.
+- It does not check spaces, or marks that look the same in the ink but are written
+  differently (two commas for „).
 - Italic, small capitals and bold need sorts of their own; this version learns roman only.
-- It needs checked text to learn from. Wrong text teaches wrong letters.
+- The text it learns from need not be checked: a stock model's raw reading taught as good a
+  type as corrected text did (above). Learn from pages other than the ones you check.
 
 ## Tests
 
