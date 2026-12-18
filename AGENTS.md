@@ -31,6 +31,9 @@ is easier: the files Kraken writes can be read from either side.
 python3 -m venv .venv && .venv/bin/pip install "git+https://github.com/johnhboyer-sys/OCR-overlay-proof"
 ```
 
+If `python3 -m venv` fails over `ensurepip` (Debian and Ubuntu leave it out), install
+`python3-venv`, or make the environment with uv: `uv venv --seed .venv`.
+
 If there is no transcription, also install Kraken in its own environment and fetch a model.
 For Latin-script print, CATMuS-Print Large:
 
