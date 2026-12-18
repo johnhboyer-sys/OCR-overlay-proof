@@ -62,6 +62,25 @@ reading it is not steered. Add `--show-flags` to list the program's own flags un
 
 `overlay-proof demo DIR` runs all of this on a made-up book in about half a minute.
 
+## How many pages to learn from
+
+Give `learn` as many pages as you like. More pages help in three ways (figures for John of St.
+Thomas are under "How well it works"):
+
+- Common letters: five pages are enough. 74 pages caught 1,017 of 1,024 wrong letters; five
+  caught 1,010.
+- Rare letters: more pages help most here. A letter needs five copies before the check trusts
+  it. The five pages had no 0, 4 or 8, and the five-page type caught 9 of 37 wrong digits
+  against 37 of 37. `learn` names the letters it saw fewer than five times.
+- False flags: 3.3 a column from 74 pages, 5.5 from five.
+
+Pages chosen to hold the rare letters help more than pages added at random: many of the 74 were
+chosen for rare capitals, digits and œ. Learning time grows with the number of pages; five took
+about three minutes on a laptop.
+
+The same holds for training the OCR model: most of what the trained model still got wrong was
+the low quotation mark „, which its five pages hardly had.
+
 ## Starting from nothing
 
 You do not need a good OCR model to begin. The type can be learned from a stock model's raw
