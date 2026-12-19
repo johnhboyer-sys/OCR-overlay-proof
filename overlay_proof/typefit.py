@@ -599,6 +599,31 @@ def _middle(g: np.ndarray) -> int:
     return int(np.clip(round((mid[0] + mid[-1]) / 2) - HALF - 12, -12, 12))
 
 
+def _bounds(l: dict, i: int, old: int) -> tuple:
+    """How far from letter i, in its patch, halfway to each letter beside it in its word stands,
+    where that letter is new too, so that its ink is still there (no known sort took it away);
+    None on a side with nothing to cut.  A letter seen a few times only keeps such a neighbour's
+    ink, which no average takes out: 37 for 7 where a rare 3 stood beside it."""
+    k, xi = l['k'], l['xi']
+    rare = lambda j: not 0 <= k[j] < old
+    lo = (xi[i - 1] - xi[i]) / 2 if i and not l['gap'][i] and rare(i - 1) else None
+    hi = (xi[i + 1] - xi[i]) / 2 if i + 1 < len(xi) and not l['gap'][i + 1] and rare(i + 1) else None
+    return lo, hi
+
+
+def _keep(b: tuple, x: int, slack: int) -> np.ndarray:
+    """The columns of a cut slid `x` from its letter's place: 0 past the halfway points `b`
+    (`_bounds`) and `slack` more.  They move half as far as the letter does."""
+    o = x + np.arange(W) - HALF
+    m = np.ones(W, np.float32)
+    lo, hi = b
+    if lo is not None:
+        m[o < lo + x / 2 - slack] = 0
+    if hi is not None:
+        m[o > hi + x / 2 + slack] = 0
+    return m
+
+
 def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) -> Type:
     """The type with every sort of these columns that it lacked, however few
     the samples. The sorts it has are held as they are; what they leave of the
@@ -624,31 +649,36 @@ def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) ->
                 res = np.pad(_own(l) - render(l, bare), ((4, 4), (12, 12)))
                 for i in at:
                     y, x = 4 + EDGE + int(l['dy'][i]), int(l['xi'][i]) + 12
-                    got[names[i]].append((np.clip(res[y - 2:y + H + 2, x - HALF - 12:x + HALF + 13], 0, 1), l, i))
+                    g = np.clip(res[y - 2:y + H + 2, x - HALF - 12:x + HALF + 13], 0, 1)
+                    got[names[i]].append((g, l, i, _bounds(l, i, old)))
         new = [s for s in new if got[s]]           # a ligature whose letters all stood apart is no sort here
         T, off, rt, lf = [], [], [], []
         for s in new:
-            G, sh = [g for g, _, _ in got[s]], [(0, 0)] * len(got[s])
-            cut = lambda g, d, x: g[2 + d:2 + d + H, 12 + x:12 + x + W]
+            G, B, sh = [g for g, *_ in got[s]], [b for *_, b in got[s]], [(0, 0)] * len(got[s])
+            # the median of a few still keeps a rare neighbour: cut at halfway, but never a ligature,
+            # and leave an italic letter room to lean over its neighbours
+            few = len(G) < 10 and s.rstrip(STYLES + RAISED) not in LIGATURES
+            slack = 9 if ITAL in s else 3
+            cut = lambda g, b, d, x: g[2 + d:2 + d + H, 12 + x:12 + x + W] * (_keep(b, x, slack) if few else 1)
             window = broad if s[0].isupper() else narrow
             if window is broad:              # centre each on its own edges, breathing and all: H has two like stems
                 sh = [(0, _middle(g)) for g in G]
             for _ in range(6):
-                t = np.stack([cut(g, *v) for g, v in zip(G, sh)])
+                t = np.stack([cut(g, b, *v) for g, b, v in zip(G, B, sh)])
                 t = (np.median(t, 0) if len(t) >= 5 else t.mean(0)) * window
                 m = t.sum(0)
                 c0 = int(round(float((m * np.arange(-HALF, HALF + 1)).sum() / max(m.sum(), 1e-6))))
                 t = t if window is broad else np.roll(t, -c0, 1)
-                sh = [max((float((cut(g, d, x) * t).sum()) - .02 * (abs(x) + abs(d)), d, x)
-                          for d in (-2, -1, 0, 1, 2) for x in range(-12, 13))[1:] for g in G]
-            t = np.stack([cut(g, *v) for g, v in zip(G, sh)])
+                sh = [max((float((cut(g, b, d, x) * t).sum()) - .02 * (abs(x) + abs(d)), d, x)
+                          for d in (-2, -1, 0, 1, 2) for x in range(-12, 13))[1:] for g, b in zip(G, B)]
+            t = np.stack([cut(g, b, *v) for g, b, v in zip(G, B, sh)])
             t = (np.median(t, 0) if len(t) >= 5 else t.mean(0)) * window
             t = np.where(t > .1, t, 0).astype(np.float32)
             T.append(t)
             wide = np.where(t.max(0) > .3)[0]
             half = (wide[-1] - wide[0]) / 2 + 2 if len(wide) else 10.
             right, left, o = [], [], []
-            for (g, l, i), (d, x) in zip(got[s], sh):
+            for (g, l, i, _), (d, x) in zip(got[s], sh):
                 X = l['xi'][i] + x
                 o.append(X - l['x0'][i])
                 if i + 1 < len(l['k']) and 0 <= l['k'][i + 1] < old and not l['gap'][i + 1]:
