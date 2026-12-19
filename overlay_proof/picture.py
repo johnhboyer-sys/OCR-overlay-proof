@@ -36,7 +36,7 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     """The ink, the type, and the two together, as RGB arrays (0 to 1) of one size.  In the two
     together, a yellow band lies behind each letter the type has no picture of, so its blue is not
     taken for an error."""
-    lo, hi = l.get('edge', (tf.PAD, l['P'].shape[1] - tf.PAD))
+    lo, hi = tf.span(l, (tf.PAD, l['P'].shape[1] - tf.PAD))
     cut = slice(max(0, lo - 20), min(l['P'].shape[1], hi + 20))
     a = l['P'][tf.EDGE:-tf.EDGE, cut]
     b = np.clip(tf.render(l, ty.T)[tf.EDGE:-tf.EDGE, cut], 0, 1)

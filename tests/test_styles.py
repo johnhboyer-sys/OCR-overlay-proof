@@ -194,3 +194,14 @@ def test_a_word_of_diagonal_strokes_joins_italic_only_between_italic_words():
     assert styles(l) == [tf.ITAL, '-'] + ['-'] * 4
     l = set_line(['mulin', 'wwvy', 'mulin'] + ROMAN, lean=[.3, .3, .3] + [0] * 4)
     assert styles(l) == [tf.ITAL] * 3 + ['-'] * 4
+
+
+def test_a_headword_set_out_past_the_column_edge_is_shown_and_judged():
+    """A dictionary sets each headword out into the margin (Bonitz's δυάς): the column's usual
+    edge must not cut it off the line's picture, nor keep it from being checked."""
+    P = np.zeros((10, 900))
+    l = {'P': P, 'xi': np.array([60, 90, 200, 600]), 'edge': (150, 700)}
+    lo, hi = tf.span(l, (0, 900))
+    assert lo <= 60 - tf.HALF and hi == 700
+    assert tf.span({**l, 'xi': np.array([200, 600])}, (0, 900)) == (150, 700)
+    assert tf.span({'P': P, 'xi': np.array([100, 300])}, (0, 900)) == (0, 900)
