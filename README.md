@@ -45,6 +45,15 @@ left as it read them. The type was learned in another project from the whole boo
 text, this page with it. That project pools Greek capitals with their Latin twins (one piece
 of type served both), so a copy of the type gives each Greek capital its twin's shape.
 
+## Try it without installing
+
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/johnhboyer-sys/OCR-overlay-proof/blob/main/notebooks/try-overlay-proof.ipynb)
+
+The notebook runs in your browser on Google Colab (or Kaggle). Press *Run all*: it first shows a
+made-up book with two planted errors, then asks for your own page scans, reads them with Kraken,
+learns their type, and gives you the review page to download. A free GPU makes the reading faster
+(*Runtime → Change runtime type → T4 GPU*).
+
 ## The easy way
 
 You need no programming. Put your scans in a folder, open a coding agent there (Claude Code or
