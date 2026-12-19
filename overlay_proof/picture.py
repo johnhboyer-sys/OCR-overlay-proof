@@ -43,15 +43,27 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     own = tf._own(l)[tf.EDGE:-tf.EDGE, cut]
     grey = lambda x: np.repeat((1 - x)[..., None], 3, 2)
     both = laid_over(own, b, a - own)
-    xi, half = np.asarray(l['xi']) - cut.start, int(.3 * tf.H)
-    band = np.zeros(both.shape[1], bool)                 # bands that overlap are tinted once
-    for i in unlearned(l):
-        x = xi[i]
-        lft = (xi[i - 1] + x) // 2 if i and 0 < x - xi[i - 1] < 2 * half else x - half
-        rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and 0 < xi[i + 1] - x < 2 * half else x + half
-        band[max(0, lft):max(0, rgt)] = True
-    both[:, band] *= YELLOW
+    both[:, bands(np.asarray(l['xi']) - cut.start, l['k'], ty.T, both.shape[1])] *= YELLOW
     return {'ink': grey(a), 'type': grey(b), 'both': both}
+
+
+def bands(xi, k, T: np.ndarray, width: int) -> np.ndarray:
+    """The columns the yellow bands cover: for each letter with no picture, the gap between the
+    drawn ink of the letters either side, since the OCR's place for an unlearned letter can sit
+    off its middle (on the breathing of a capital, say).  With no drawn neighbour near, a band is
+    a letter wide.  Bands that overlap are tinted once."""
+    half, reach = int(.3 * tf.H), int(1.2 * tf.H)
+    ink = [np.flatnonzero(t.max(0) > .25) for t in T]
+    band = np.zeros(width, bool)
+    for i in unlearned({'k': k}):
+        x = xi[i]
+        lft, rgt = x - half, x + half
+        if i and k[i - 1] >= 0 and len(ink[k[i - 1]]) and 0 < x - xi[i - 1] < reach:
+            lft = min(lft, xi[i - 1] - tf.HALF + ink[k[i - 1]][-1] + 1)
+        if i + 1 < len(xi) and k[i + 1] >= 0 and len(ink[k[i + 1]]) and 0 < xi[i + 1] - x < reach:
+            rgt = max(rgt, xi[i + 1] - tf.HALF + ink[k[i + 1]][0])
+        band[max(0, lft):max(0, rgt)] = True
+    return band
 
 
 def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:

@@ -178,3 +178,17 @@ def test_a_picture_keeps_only_the_colours_it_uses():
     im = picture.laid_over(np.eye(8), np.eye(8)[::-1])
     got = Image.open(io.BytesIO(base64.b64decode(picture.png_data(im).split(',')[1])))
     assert got.mode == 'P' and len(got.getpalette()) // 3 <= 4
+
+
+def test_a_band_reaches_the_ink_of_its_neighbours():
+    """The OCR can place an unlearned letter off its middle (on the breathing of a capital like Ἦ).
+    Its band runs from the ink of the letter before to the ink of the letter after, so the whole
+    letter lies on yellow."""
+    import numpy as np
+    from overlay_proof import typefit as tf
+    T = np.zeros((1, tf.H, tf.W))
+    T[0, 20:60, tf.HALF - 10:tf.HALF + 11] = 1          # a learned letter 21 columns wide
+    xi, k = [100, 140, 220], [0, -1, 0]                  # the unlearned letter's ink is at 150..200
+    band = picture.bands(xi, k, T, 300)
+    assert band[111:210].all()                           # from the first letter's ink to the last's
+    assert not band[:111].any() and not band[210:].any()
