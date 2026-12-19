@@ -1,15 +1,16 @@
 # overlay-proof v0.1
 
-Draft release notes. Not yet tagged or published.
+Released 2026-12-19. Examples and a guide for people who don't code: https://overlay.johnhboyer.com
 
 ## What it does
 
-overlay-proof checks OCR text against the scan of a printed book. It learns the book's own type
-from the scan, sets the OCR text in that type over the scan, and shows the result. Black means
-the text and scan agree. Blue means ink only in the scan. Red means ink only in the text.
+overlay-proof checks an OCR transcription against the scan of a printed book. It learns the
+book's own type from the scan, sets the transcription in that type over the scan, and shows the
+result. Black means the transcription and scan agree. Blue means ink only in the scan. Red means
+ink only in the transcription.
 
 Its `check` command writes one web page, a single file with the pictures inside. A person who
-does not program can open it, read down the lines, correct the text by typing, and save their
+does not program can open it, read down the lines, correct the transcription by typing, and save their
 corrections.
 
 It needs only Python 3.10 or later, numpy and Pillow. It runs on Linux, Mac and Windows.
@@ -31,6 +32,16 @@ It needs only Python 3.10 or later, numpy and Pillow. It runs on Linux, Mac and 
 - **Fewer false flags.** Ink from another line on the same baseline, and margin line numbers,
   no longer count as part of the line.
 - **Tests on Linux, Mac and Windows**, with Python 3.10 and 3.12, run on every change.
+- **Try it with nothing to install:** a notebook for Google Colab or Kaggle reads your scans
+  with Kraken, learns the type and gives you the review page.
+- **`align`.** Have only a plain-text transcription? `overlay-proof align` matches its lines to
+  the OCR's lines and writes them as rulings, so the check runs on your text.
+- **Tested on more books:** Bonitz (Greek and Latin), Jowett (English), Cicero (Latin, Greek,
+  German) and Fischer (German in Fraktur), read by Kraken and by Tesseract.
+- **Clearer pictures:** full red and blue; yellow bands that cover the whole unlearned letter;
+  notes in smaller type set at their own size; headwords set out past the column's edge.
+- **Several proofreaders:** their corrections files can be joined; a line one of them left as
+  it was does not undo another's fix. A `--rulings` file that is not there is an error.
 - **A made-up book to try it on:** `overlay-proof demo DIR` makes one, learns its type and
   writes a review page in about half a minute.
 
