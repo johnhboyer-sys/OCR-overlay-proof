@@ -15,14 +15,27 @@ from pathlib import Path
 
 
 def load(path: Path | None) -> dict[tuple[str, str], dict]:
+    """The last ruling for each line.  A line ruled unchanged (a page ticked as read through) does
+    not undo an earlier change to it: when two people's files are joined, the one who left a line
+    as it was has not ruled the other's fix wrong."""
     out = {}
-    if path and Path(path).exists():
-        for line in open(path, encoding='utf-8'):
-            if line.strip():
-                r = json.loads(line)
-                r['text'] = unicodedata.normalize('NFC', r['text'])
-                out[(r['page'], r['id'])] = r
+    if path is None:
+        return out
+    if not Path(path).exists():
+        raise SystemExit(f'no rulings file at {path}')
+    for line in open(path, encoding='utf-8'):
+        if line.strip():
+            r = json.loads(line)
+            r['text'] = unicodedata.normalize('NFC', r['text'])
+            k, old = (r['page'], r['id']), out.get((r['page'], r['id']))
+            if old and old['text'] != _was(old) and r['text'] == _was(r) == _was(old):
+                continue
+            out[k] = r
     return out
+
+
+def _was(r: dict) -> str | None:
+    return unicodedata.normalize('NFC', r['was'].strip()) if isinstance(r.get('was'), str) else None
 
 
 def add(path: Path, page: str, id: str, text: str, was: str) -> dict:
