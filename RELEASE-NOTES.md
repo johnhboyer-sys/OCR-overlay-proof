@@ -36,8 +36,9 @@ It needs only Python 3.10 or later, numpy and Pillow. It runs on Linux, Mac and 
   with Kraken, learns the type and gives you the review page.
 - **`align`.** Have only a plain-text transcription? `overlay-proof align` matches its lines to
   the OCR's lines and writes them as rulings, so the check runs on your text.
-- **Tested on more books:** Bonitz (Greek and Latin), Jowett (English), Cicero (Latin, Greek,
-  German) and Fischer (German in Fraktur), read by Kraken and by Tesseract.
+- **Tested on more books:** Bonitz (Greek and Latin) as a language model read it; Jowett
+  (English), Cicero (Latin, Greek, German) and Fischer (German in Fraktur), each read by both
+  Kraken and Tesseract.
 - **Clearer pictures:** full red and blue; yellow bands that cover the whole unlearned letter;
   notes in smaller type set at their own size; headwords set out past the column's edge.
 - **Several proofreaders:** their corrections files can be joined; a line one of them left as
