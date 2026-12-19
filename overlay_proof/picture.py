@@ -43,25 +43,38 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     own = tf._own(l)[tf.EDGE:-tf.EDGE, cut]
     grey = lambda x: np.repeat((1 - x)[..., None], 3, 2)
     both = laid_over(own, b, a - own)
-    both[:, bands(np.asarray(l['xi']) - cut.start, l['k'], ty.T, both.shape[1])] *= YELLOW
+    both[:, bands(np.asarray(l['xi']) - cut.start, l['k'], l['gap'], ty.T, both.shape[1])] *= YELLOW
     return {'ink': grey(a), 'type': grey(b), 'both': both}
 
 
-def bands(xi, k, T: np.ndarray, width: int) -> np.ndarray:
-    """The columns the yellow bands cover: for each letter with no picture, the gap between the
-    drawn ink of the letters either side, since the OCR's place for an unlearned letter can sit
-    off its middle (on the breathing of a capital, say).  With no drawn neighbour near, a band is
-    a letter wide.  Bands that overlap are tinted once."""
+def bands(xi, k, gap, T: np.ndarray, width: int) -> np.ndarray:
+    """The columns the yellow bands cover.  For each letter with no picture, the band runs from the
+    drawn ink of the letter before it to that of the letter after it, in the same word, since the
+    OCR's place for an unlearned letter can sit off its middle (on the breathing of a capital, say).
+    Across a word space, or with no drawn neighbour near, that side reaches half a letter from its
+    place.  Bands that overlap are tinted once."""
     half, reach = int(.3 * tf.H), int(1.2 * tf.H)
-    ink = [np.flatnonzero(t.max(0) > .25) for t in T]
     band = np.zeros(width, bool)
-    for i in unlearned({'k': k}):
+    gone = unlearned({'k': k})
+    if not gone:
+        return band
+    ink = {}
+    def edges(s):                                        # first and last column a sort draws ink in
+        if s not in ink:
+            cols = np.flatnonzero(T[s].max(0) > .08)
+            ink[s] = (cols[0] - tf.HALF, cols[-1] - tf.HALF) if len(cols) else None
+        return ink[s]
+    for i in gone:
         x = xi[i]
         lft, rgt = x - half, x + half
-        if i and k[i - 1] >= 0 and len(ink[k[i - 1]]) and 0 < x - xi[i - 1] < reach:
-            lft = min(lft, xi[i - 1] - tf.HALF + ink[k[i - 1]][-1] + 1)
-        if i + 1 < len(xi) and k[i + 1] >= 0 and len(ink[k[i + 1]]) and 0 < xi[i + 1] - x < reach:
-            rgt = max(rgt, xi[i + 1] - tf.HALF + ink[k[i + 1]][0])
+        if i and not gap[i] and k[i - 1] >= 0 and 0 < x - xi[i - 1] < reach and edges(k[i - 1]):
+            e = xi[i - 1] + edges(k[i - 1])[1] + 1
+            if e < x:
+                lft = e
+        if i + 1 < len(xi) and not gap[i + 1] and k[i + 1] >= 0 and 0 < xi[i + 1] - x < reach and edges(k[i + 1]):
+            e = xi[i + 1] + edges(k[i + 1])[0]
+            if e > x:
+                rgt = e
         band[max(0, lft):max(0, rgt)] = True
     return band
 

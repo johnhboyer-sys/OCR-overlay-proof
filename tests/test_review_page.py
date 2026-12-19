@@ -189,6 +189,10 @@ def test_a_band_reaches_the_ink_of_its_neighbours():
     T = np.zeros((1, tf.H, tf.W))
     T[0, 20:60, tf.HALF - 10:tf.HALF + 11] = 1          # a learned letter 21 columns wide
     xi, k = [100, 140, 220], [0, -1, 0]                  # the unlearned letter's ink is at 150..200
-    band = picture.bands(xi, k, T, 300)
+    band = picture.bands(xi, k, [False] * 3, T, 300)
     assert band[111:210].all()                           # from the first letter's ink to the last's
     assert not band[:111].any() and not band[210:].any()
+    band = picture.bands(xi, k, [False, False, True], T, 300)    # a word space after it: half a letter
+    assert band[111:140 + 24].all() and not band[140 + 24:].any()
+    band = picture.bands([125, 140, 155], k, [False] * 3, T, 300)    # neighbours close: never on their ink
+    assert band[136:145].all() and not band[:136].any() and not band[145:].any()
