@@ -121,3 +121,23 @@ def test_text_folder_and_nfc(tmp_path, capsys):
     (t / 'p1.txt').write_text('\n'.join(ocr[:3] + ['é' + ocr[3]]), encoding='utf-8')
     _run(capsys, scan, '--text', t, '--out', tmp_path / 'r.jsonl')
     assert _rows(tmp_path / 'r.jsonl')[3]['text'] == 'é' + ocr[3]    # NFC, nothing else changed
+
+
+def test_head_across_both_columns_is_read_first(tmp_path, capsys):
+    rng = random.Random(9)
+    left, right = synth.text_lines(8, rng), synth.text_lines(8, rng)
+    scan = _two_columns(tmp_path, left, right)
+    head = 'QUOD AUTEM EST'
+    rows = pages.read_lines(scan.with_suffix('.jsonl'))
+    w = Image.open(scan).width
+    rows.append({'id': 'head', 'block': 'bh', 'box': [30, 4, w - 30, 24], 'read': head,
+                 'x': [[30 + i * 10, 40 + i * 10] for i in range(len(head))], 'text': head, 'use': True})
+    with open(scan.with_suffix('.jsonl'), 'w', encoding='utf-8') as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + '\n')
+    (tmp_path / 'p2.txt').write_text('\n'.join([head] + left + right), encoding='utf-8')
+    got = _run(capsys, scan, '--columns', 2, '--out', tmp_path / 'r.jsonl')
+    got = got['scans']['p2']
+    out = _rows(tmp_path / 'r.jsonl')
+    assert not got['dropped'] and got['matched'] == {'L': 9, 'R': 8}
+    assert [r['text'] for r in out] == [head] + left + right and out[0]['id'] == 'head'

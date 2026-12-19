@@ -192,7 +192,8 @@ Someone else may have read the book for you: a person, a language model, another
 gave you PAGE or ALTO XML, `check` takes it as it is. If they gave you plain text, `align`
 turns it into rulings. Put one text file beside each scan with the same name (`p218.txt` beside
 `p218.jpg`), or in a folder of its own, with one line of text for each printed line, in reading
-order: the left column first, then the right. Blank lines are ignored.
+order: the left column first, then the right (a head across both columns comes first, a foot
+last). Blank lines are ignored.
 
 ```
 overlay-proof align pages/ --columns 2 --out rulings.jsonl
@@ -200,13 +201,13 @@ overlay-proof check pages/ --columns 2 --rulings rulings.jsonl --type type.npz
 ```
 
 `--text FILE` names the file for a single scan, and `--text FOLDER` a folder of NAME.txt files.
-Give `--marks` the same table as to `check`.
+Give `align` the same `--columns` and `--marks` as `check`: the ids in the rulings depend on them.
 
 `align` sorts the OCR's lines top to bottom in each column and matches the text's lines to
 them in order. If the OCR found lines the text lacks (running heads, page numbers, stray marks),
 it drops them one at a time, each time the one whose loss makes the rest fit best by text
-similarity. A dropped line gets a ruling with empty text, so `check` lists it as "not set" and
-shows no reading for it. If the text has lines the OCR did not find, those match nothing and
+similarity. A dropped line gets a ruling with empty text, so `check` leaves it off the overlay
+and lists it in `flags.tsv` as "not set". If the text has lines the OCR did not find, those match nothing and
 are listed. It never changes the text but to put it in NFC.
 
 It prints the lines matched in each column, the lines dropped (with the OCR's reading), the text

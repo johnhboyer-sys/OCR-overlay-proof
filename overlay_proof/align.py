@@ -27,9 +27,10 @@ def read_text(path: Path) -> list[tuple[int, str]]:
 
 
 def order(lines: list[dict], two: bool) -> list[tuple[str, dict]]:
-    """The OCR's lines as (column, line) in reading order.  A column is 'L' or 'R' when the page
-    was parted in two (a line `split_columns` did not part, such as a full-width head, goes to the
-    side its middle stands on), else 'all'.  Each column is sorted top to bottom."""
+    """The OCR's lines as (column, line) in reading order, each column sorted top to bottom.  A
+    column is 'L' or 'R' when the page was parted in two, else 'all'.  A line `split_columns` did
+    not part goes to the side it stands on; one across both columns goes left (a head, read
+    first) if it is in the top half of the page, else right (a foot, read last)."""
     if not two:
         side = {id(l): 'all' for l in lines}
     else:
@@ -37,8 +38,15 @@ def order(lines: list[dict], two: bool) -> list[tuple[str, dict]]:
         L = [l for l in lines if side.get(id(l)) == 'L']
         R = [l for l in lines if side.get(id(l)) == 'R']
         mid = (max(l['box'][2] for l in L) + min(l['box'][0] for l in R)) / 2 if L and R else float('inf')
+        yc = lambda l: (l['box'][1] + l['box'][3]) / 2
+        ymid = sum(map(yc, lines)) / len(lines)
         for l in lines:
-            side.setdefault(id(l), 'L' if (l['box'][0] + l['box'][2]) / 2 < mid else 'R')
+            if id(l) in side:
+                continue
+            if l['box'][0] < mid < l['box'][2]:        # across both columns: a head is read first, a foot last
+                side[id(l)] = 'L' if yc(l) < ymid else 'R'
+            else:
+                side[id(l)] = 'L' if (l['box'][0] + l['box'][2]) / 2 < mid else 'R'
     key = lambda l: ((l['box'][1] + l['box'][3]) / 2, l['box'][0])
     return [(c, l) for c in dict.fromkeys(sorted(side.values())) for l in sorted((l for l in lines if side[id(l)] == c), key=key)]
 
