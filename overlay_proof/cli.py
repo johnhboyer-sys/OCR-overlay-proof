@@ -145,6 +145,8 @@ def main(argv=None) -> None:
         result = {'table': str(tsv), 'page': str(page), 'marks': listed}
 
     elif a.do == 'learn':
+        if a.type.suffix.lower() == '.png':
+            raise SystemExit('--type names the type file (.npz); its sheet is written beside it as .png')
         scans = _scans(a.scans)
         ratio = pages.book_ratio([(s, _lines(s, a.columns)) for s in scans])
         cols = _columns(scans, True, a.scale, log, a.columns, table, ruled, skipped, ratio)

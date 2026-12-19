@@ -490,8 +490,9 @@ class Type:
                     self.idx[self.sorts[i]] = self.idx[self.sorts[i][:-1]]
 
     def save(self, path: Path) -> None:
-        np.savez_compressed(path, sorts=np.array(self.sorts), T=self.T.astype(np.float32),
-                            off=self.off, r=self.r, q=self.q, count=self.count, ratio=np.float64(self.ratio))
+        with open(path, 'wb') as fh:                # at the name given: numpy would add .npz to a bare name
+            np.savez_compressed(fh, sorts=np.array(self.sorts), T=self.T.astype(np.float32),
+                                off=self.off, r=self.r, q=self.q, count=self.count, ratio=np.float64(self.ratio))
 
     @classmethod
     def load(cls, path: Path) -> 'Type':

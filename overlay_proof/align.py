@@ -31,6 +31,8 @@ def order(lines: list[dict], two: bool) -> list[tuple[str, dict]]:
     column is 'L' or 'R' when the page was parted in two, else 'all'.  A line `split_columns` did
     not part goes to the side it stands on; one across both columns goes left (a head, read
     first) if it is in the top half of the page, else right (a foot, read last)."""
+    if not lines:
+        return []
     if not two:
         side = {id(l): 'all' for l in lines}
     else:

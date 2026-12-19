@@ -261,3 +261,51 @@ def test_a_planted_place_is_counted_as_sorts_in_counts_it():
 def test_changed_to_nothing_names_no_sort():
     assert check.changed('ȣ͂', '') == []
     assert check.changed('ab', '') == []
+
+
+# Codex's review before v0.1 (2026-12-19)
+
+def test_a_line_left_as_it_was_does_not_undo_a_fix(tmp_path):
+    """Two proofreaders' files joined: the second ticked the page read through but left the line
+    as the OCR had it.  The first one's fix stands; a later real change still wins."""
+    R = tmp_path / 'r.jsonl'
+    rows = [{'page': 'p', 'id': 'l1', 'text': 'æque', 'was': 'aque', 'time': 1},
+            {'page': 'p', 'id': 'l1', 'text': 'aque', 'was': 'aque', 'time': 2}]
+    R.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+    assert rulings.load(R)[('p', 'l1')]['text'] == 'æque'
+    with open(R, 'a', encoding='utf-8') as fh:
+        fh.write(json.dumps({'page': 'p', 'id': 'l1', 'text': 'atque', 'was': 'aque', 'time': 3}) + '\n')
+    assert rulings.load(R)[('p', 'l1')]['text'] == 'atque'
+
+
+def test_a_rulings_file_that_is_not_there_is_an_error(tmp_path):
+    """A misspelt --rulings must not quietly mean no corrections."""
+    with pytest.raises(SystemExit, match='no rulings file'):
+        rulings.load(tmp_path / 'correction.jsonl')
+
+
+def test_two_column_order_of_a_page_with_no_lines():
+    from overlay_proof import align
+    assert align.order([], True) == []
+
+
+def test_type_is_saved_at_the_name_given(tmp_path):
+    """numpy adds .npz to a bare name; learn --type booktype and check --type booktype must agree."""
+    ty = tf.Type(['a', 'b'], np.zeros((2, 4, 4), np.float32), np.zeros((2, 2)), np.zeros(2), np.zeros(2),
+                 np.ones(2, int))
+    ty.save(tmp_path / 'booktype')
+    assert (tmp_path / 'booktype').exists() and not (tmp_path / 'booktype.npz').exists()
+    assert tf.Type.load(tmp_path / 'booktype').sorts == ['a', 'b']
+
+
+def test_spaces_round_a_ruling_do_not_change_what_it_rules(tmp_path):
+    R = tmp_path / 'r.jsonl'
+    rows = [{'page': 'p', 'id': 'l1', 'text': 'æque', 'was': ' aque ', 'time': 1},
+            {'page': 'p', 'id': 'l1', 'text': ' aque ', 'was': ' aque ', 'time': 2}]
+    R.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+    assert rulings.load(R)[('p', 'l1')]['text'] == 'æque'
+
+
+def test_learn_refuses_a_type_named_like_its_sheet(tmp_path):
+    with pytest.raises(SystemExit, match='type file'):
+        cli.main(['learn', str(tmp_path / 'a.png'), '--type', str(tmp_path / 'book.png')])
