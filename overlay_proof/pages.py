@@ -285,6 +285,26 @@ def part_scales(image: Path, parts: list[list[dict]], ratio: float | None = None
     return out
 
 
+def own_size(image: Path, parts: list[tuple], whole: list[bool], least: int = 4, step: float = .12) -> list[tuple]:
+    """Each (block, lines, scale) of a page, with a block in one size that stands apart from the
+    text (notes the OCR gave a block of their own) set at its letters against those of the page's
+    largest part, as `part_scales` sets the parts of one block.  Only blocks `whole` (not parted
+    by `sizes`) of `least` lines or more whose letters are smaller by more than `step` are changed:
+    a heading, a page number or a block in larger type keeps the page's scale, and so does the text
+    where the notes are the largest part."""
+    if len(parts) < 2:
+        return parts
+    _, main, s = max(parts, key=lambda p: len(p[1]))
+    x = letter_height(image, main)
+    out = []
+    for (b, ls, sc), w in zip(parts, whole):
+        h = letter_height(image, ls) if w and ls is not main and len(ls) >= least else float('nan')
+        if np.isfinite(x) and np.isfinite(h) and h > 0 and x / h - 1 > step:
+            sc = s * x / h
+        out.append((b, ls, sc))
+    return out
+
+
 BODY = 2.2      # line pitch over letter height when the book gives none (Reiser: 29 over 13.5)
 CLOSE = (1.5, 3.0)      # pitch over letter height on a page of lines set close
 
@@ -434,7 +454,7 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
     blocks = {}
     for l in lines:
         blocks.setdefault(l['block'], []).append(l)
-    parts = []
+    parts, whole = [], []
     for b, ls in blocks.items():
         if len(ls) < least:
             for l in ls:
@@ -444,6 +464,9 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
         # a block in two sizes (text over notes): each part set at its own size
         parts += [(b, ls, page)] if len(sz) == 1 else \
             [(f'{b}~{n}', p, s) for n, (p, s) in enumerate(zip(sz, part_scales(image, sz, ratio)))]
+        whole += [len(sz) == 1] * len(sz)
+    if scale is None:                                  # notes in a block of their own: at their own size
+        parts = own_size(image, parts, whole)
     read = [l for l in lines if l['read'].strip()]      # a line with no reading is often a speck: it hides no neighbour's ink
     for b, ls, scale in parts:
         ls = sorted(ls, key=lambda l: l['box'][1])
