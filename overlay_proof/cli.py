@@ -226,8 +226,8 @@ def main(argv=None) -> None:
         log('made 3 pages in', a.dir)
         main(['learn', str(ims[0]), str(ims[1]), '--type', str(a.dir / 'type.npz')])
         L = pages.read_lines(ims[2].with_suffix('.jsonl'))
-        L[2]['text'] = L[2]['text'].replace('e', 'c', 1)        # two errors for the eye to find
-        L[9]['text'] = L[9]['text'].replace('n', 'u', 1)
+        L[2]['text'] = L[2]['text'].replace('m', 'rn', 1)       # two errors for the eye to find: rn for m,
+        L[9]['text'] = L[9]['text'].replace('t', '', 1)         # and a letter left out
         with open(ims[2].with_suffix('.jsonl'), 'w', encoding='utf-8') as fh:
             for l in L:
                 fh.write(json.dumps(l) + '\n')

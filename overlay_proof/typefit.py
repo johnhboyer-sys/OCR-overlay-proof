@@ -599,6 +599,19 @@ def _middle(g: np.ndarray) -> int:
     return int(np.clip(round((mid[0] + mid[-1]) / 2) - HALF - 12, -12, 12))
 
 
+def _halfway(l: dict, i: int, w: int, slack: int = 3) -> np.ndarray:
+    """Over a patch `w` wide centred on letter i: 1 up to halfway to the letters either side of it
+    in its word (and `slack` beyond), 0 past that.  A letter seen a few times only keeps the ink
+    of its neighbours, which no average takes out: 37 for 7 where a rare 3 stood beside it."""
+    at = np.arange(w) - w // 2 + l['xi'][i]
+    keep = np.ones(w, np.float32)
+    if i and not l['gap'][i]:
+        keep[at < (l['xi'][i - 1] + l['xi'][i]) / 2 - slack] = 0
+    if i + 1 < len(l['xi']) and not l['gap'][i + 1]:
+        keep[at > (l['xi'][i] + l['xi'][i + 1]) / 2 + slack] = 0
+    return keep
+
+
 def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) -> Type:
     """The type with every sort of these columns that it lacked, however few
     the samples. The sorts it has are held as they are; what they leave of the
@@ -624,11 +637,12 @@ def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) ->
                 res = np.pad(_own(l) - render(l, bare), ((4, 4), (12, 12)))
                 for i in at:
                     y, x = 4 + EDGE + int(l['dy'][i]), int(l['xi'][i]) + 12
-                    got[names[i]].append((np.clip(res[y - 2:y + H + 2, x - HALF - 12:x + HALF + 13], 0, 1), l, i))
+                    g = np.clip(res[y - 2:y + H + 2, x - HALF - 12:x + HALF + 13], 0, 1)
+                    got[names[i]].append((g, l, i, _halfway(l, i, g.shape[1])))
         new = [s for s in new if got[s]]           # a ligature whose letters all stood apart is no sort here
         T, off, rt, lf = [], [], [], []
         for s in new:
-            G, sh = [g for g, _, _ in got[s]], [(0, 0)] * len(got[s])
+            G, sh = [g if len(got[s]) >= 5 else g * m for g, _, _, m in got[s]], [(0, 0)] * len(got[s])
             cut = lambda g, d, x: g[2 + d:2 + d + H, 12 + x:12 + x + W]
             window = broad if s[0].isupper() else narrow
             if window is broad:              # centre each on its own edges, breathing and all: H has two like stems
@@ -648,7 +662,7 @@ def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) ->
             wide = np.where(t.max(0) > .3)[0]
             half = (wide[-1] - wide[0]) / 2 + 2 if len(wide) else 10.
             right, left, o = [], [], []
-            for (g, l, i), (d, x) in zip(got[s], sh):
+            for (g, l, i, _), (d, x) in zip(got[s], sh):
                 X = l['xi'][i] + x
                 o.append(X - l['x0'][i])
                 if i + 1 < len(l['k']) and 0 <= l['k'][i + 1] < old and not l['gap'][i + 1]:
