@@ -179,12 +179,12 @@ ROMAN = ['hill', 'nihil', 'unit', 'hill']           # upright words, so the colu
 def test_a_word_leaning_less_beside_an_italic_word_is_italic_too():
     # a heading (Wallace p. 35, "Active and Passive Truth"): its words lean, but not all of them
     # measure as italic alone; leaning half as much and next to an italic word is enough
-    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[.3, .125] + [0] * 4)
+    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[.3, .15] + [0] * 4)
     assert styles(l) == [tf.ITAL, tf.ITAL] + ['-'] * 4
 
 
 def test_a_word_leaning_less_with_no_italic_beside_it_is_roman():
-    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[0, .125] + [0] * 4)
+    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[0, .15] + [0] * 4)
     assert styles(l) == ['-'] * 6
 
 
