@@ -83,6 +83,24 @@ def test_a_part_is_sized_by_its_letters_not_its_leading(tmp_path):
     assert len(s) == 2 and abs(s[1] / s[0] - 20 / 16) < .05
 
 
+def test_notes_in_a_block_of_their_own_are_sized_by_their_letters(tmp_path):
+    """Kraken may give the notes a block of their own (Wallace p. 25): in one size, they are not
+    parted from the text, so they must be sized against it by their letters.  A short block (a
+    heading, a page number) and a block in the text's size keep the page's scale."""
+    img, L = _page(tmp_path, [(12, 50, 20), (6, 40, 16)])
+    for l in L[12:]:
+        l['block'] = 'n'
+    text, notes = L[:12], L[12:]
+    out = pages.own_size(img, [('b', text, 1.), ('n', notes, 1.)], [True, True])
+    assert out[0][2] == 1. and abs(out[1][2] - 20 / 16) < .05
+    out = pages.own_size(img, [('b', text, 1.), ('n', notes[:3], 1.)], [True, True])
+    assert out[1][2] == 1.
+    out = pages.own_size(img, [('b', text[:6], 1.), ('c', text[6:], 1.)], [True, True])
+    assert out[1][2] == 1.
+    out = pages.own_size(img, [('b', text, 1.), ('n', notes, .9)], [True, False])
+    assert out[1][2] == .9
+
+
 def test_letter_height_does_not_run_into_the_next_line(tmp_path):
     """Below the box, a faint row then the next line's ink: the band stops at the box, as it did
     before, and does not cross into the neighbour (a finding of the review)."""
