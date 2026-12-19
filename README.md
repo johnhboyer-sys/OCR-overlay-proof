@@ -11,13 +11,17 @@ straight to the red and blue.
 
 It makes one web page that you open in a browser. No programming is needed to read it.
 
-![The review page: line 3 has a small blue and red mark where the text has c for e](docs/review-overlay.png)
-*The review page. Line 3 is wrong: the text has "cst" where the book has "est". The e shows a
-blue stroke the text did not have.*
+![The review page: line 10 has a red and blue box where the text has u for n](docs/review-overlay.png)
+*The review page. Line 10 is wrong: the text has "priucipium" where the book has "principium".
+Look at the letter after "pri": the red u stands on the blue n.*
 
-![The same page with "Show scan only" on, and line 3 corrected in its box](docs/review-scan-only.png)
+![The same page with "Show scan only" on, and line 10 corrected in its box](docs/review-scan-only.png)
 *"Show scan only" switches every line to the plain scan, so you can see what the book really
 says. To fix a line, click its box and type. The top of the page counts your changes.*
+
+![Two lines with a yellow band over a digit the tool has not learned](docs/review-not-learned.png)
+*A yellow band marks a letter the tool has not yet learned from the book, and the line's label
+names it. The tool cannot judge that letter, so check it by eye.*
 
 These pictures come from the made-up book that `overlay-proof demo` makes, so they show no one's
 book.
@@ -301,10 +305,13 @@ no planted error:
 
 | book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
 |---|---|---|---|---|---|---|
-| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 46 in 83 lines |
-| Cherniss, English with Greek | 78 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 36 in 83 lines |
+| Cherniss, English with Greek | 79 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
 | Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
 | Bonitz | 111 of 111 | 223 of 237 | 214 of 231 | 246 of 246 | 222 of 222 | 104 in 250 lines |
+
+The three English rows were measured again on 18 December, for the section "How well does it work?"
+above, which gives the same figures.
 
 The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek
 that Kraken read as Latin letters. Before this version, Wallace had 60 false flags, Cherniss
