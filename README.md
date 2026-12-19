@@ -2,17 +2,18 @@
 
 **Find the mistakes in a computer's reading of a printed book, by looking at them.**
 
-OCR software reads the scan of a page and types out the text. It gets some letters wrong, and
-reading the whole text against the page to find them is slow. This tool makes it quick. It
-sets each line of the text in the book's own type and lays it over the scan of that line.
-Where text and page agree, the letters are black. A letter that stands in the text but not on
-the page shows red. Ink that stands on the page but not in the text shows blue. Your eye goes
+OCR software reads the scan of a page and types out a transcription. It gets some letters
+wrong, and reading the whole transcription against the scan to find them is slow. This tool
+makes it quick. It sets each line of the transcription in the book's own type and lays it over
+the scan of that line. Where transcription and scan agree, the letters are black. A letter that
+stands in the transcription but not in the scan shows red. Ink that stands in the scan but not
+in the transcription shows blue. Your eye goes
 straight to the red and blue.
 
 It makes one web page that you open in a browser. No programming is needed to read it.
 
 ![The review page: line 41 has red and blue marks at the raised a and at the last letter](docs/review-overlay.png)
-*The review page, on a page of Bonitz's* Index Aristotelicus *(1870). The text is what a Kraken
+*The review page, on a page of Bonitz's* Index Aristotelicus *(1870). The transcription is what a Kraken
 model read. On line 41 the model wrote a plain a in "984a11", where the book prints a raised a
 (red and blue), and it left the accent off the last letter, which shows blue.*
 
@@ -31,10 +32,10 @@ To use the page, you:
 
 1. Open the file in a browser. It is one file, with the pictures inside, so you can send it by
    email.
-2. Read each line. Black means the text and page agree. Switch to "Show scan only" when a
+2. Read each line. Black means the transcription and scan agree. Switch to "Show scan only" when a
    mark puzzles you. A yellow band marks a letter the tool has not yet learned from the book;
    check it by eye.
-3. Type a fix in the line's box where the text is wrong. Tick "read through" when you have
+3. Type a fix in the line's box where the transcription is wrong. Tick "read through" when you have
    read a page to the end.
 4. Press "Save corrections". The page gives you a file, `corrections.jsonl`, to send back.
 
@@ -47,19 +48,19 @@ or a language model will. It is meant to sit beside them.
 ## How it works
 
 The tool learns the type from the scan: it cuts out every copy of each letter and averages them
-into one picture. It then sets each line of the text in those letters, in the same places, and
-prints the scan in blue with the text in red on top. Where the two agree they make dark purple,
-or black where the ink is heavy. Red or blue standing alone is a difference.
+into one picture. It then sets each line of the transcription in those letters, in the same places, and
+prints the scan in blue with the transcription in red on top. Where the two agree they make
+black. Red or blue standing alone is a difference.
 
 ![A line with one wrong letter: the e of "est" shows blue and red](docs/example.png)
 
 It also checks every letter itself, and lists the places where the ink fits another letter
-better than the one the text has.
+better than the one the transcription has.
 
 ## How well does it work?
 
 **A person read a page with it.** One page of Wallace's book (83 lines, from a 1992 scan): a
-person read every line through the overlay and corrected 5 errors in the OCR text. The tool had
+person read every line through the overlay and corrected 5 errors in the OCR transcription. The tool had
 flagged 4 of the 5. The one it missed was a `?` the tool had never seen in this book's type; the
 yellow "not learned yet" band marked that letter instead. On the 78 lines that were right, the
 tool raised 32 flags.
@@ -96,7 +97,7 @@ from the scan, set in Bonitz's type over the scan:
 ![The model typed ἢ where the book has ϗ̀ (καί)](docs/bonitz-218-R08.png)
 *ἢ for ϗ̀ (καί).*
 
-The model's text differs from the book in 22 of the page's 122 lines. The check flagged all
+The model's transcription differs from the scan in 22 of the page's 122 lines. The check flagged all
 22, each at the wrong letter or the gap, and left 82 lines unflagged. Of the 113 flags, 47 fell
 on one line whose letters Kraken had placed badly.
 

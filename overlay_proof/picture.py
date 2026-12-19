@@ -1,4 +1,4 @@
-"""The pictures: the scan in blue, the text set in the book's type in red, one over the other.
+"""The pictures: the scan in blue, the transcription set in the book's type in red, one over the other.
 Where they agree they make black; any colour left is a difference.
 
 Taken from the Bonitz overlay page (bonitz-text, `bonitz_pipeline/overlay_review.py`).
@@ -14,7 +14,7 @@ from . import typefit as tf
 
 
 def laid_over(ink, type_, other=None):
-    """The scan in blue and the text in red (each 0 to 1, 1 = ink).  `other` is the ink of the lines
+    """The scan in blue and the transcription in red (each 0 to 1, 1 = ink).  `other` is the ink of the lines
     above and below that reaches into this strip: drawn grey, not taken away.  Nothing here marks
     where a difference is."""
     a, b = (np.clip((x[..., None] - .08) / .8, 0, 1) for x in (ink, type_))
@@ -151,12 +151,12 @@ button{{font:14px Georgia,serif;padding:.3rem .7rem}}
 <span class="seg"><button id="overlay" aria-pressed="true">Show overlay</button><button id="scan" aria-pressed="false">Show scan only</button></span>
 <button id="save">Save corrections</button> <span id="count"></span>
 {flagnote}</header>
-<p class="how">Each line of the book is shown as the scan and the text laid over each other.
+<p class="how">Each line of the book is shown as the scan and the transcription laid over each other.
 Where they agree the letters are black; where they disagree you will see <b class="scan">blue</b> (only in the
-scan) or <b class="ours">red</b> (only in the text). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
+scan) or <b class="ours">red</b> (only in the transcription). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
 every line (or press <kbd>o</kbd>, or hold the space bar); tap or click a picture to switch that line alone.
 A <span class="unl">yellow</span> band marks a letter the tool has not learned yet (the pages it learned from never
-had it), so it shows only in blue: check it by eye. The line's label names such letters. To fix a line, click its text
+had it), so it shows only in blue: check it by eye. The line's label names such letters. To fix a line, click its transcription
 and type. Tick "read through" when you have read every line of a page, even if nothing on it needed fixing.
 Your work is kept in this browser as you go. When you are done, press <b>Save corrections</b> and send the file
 it gives you (<code>corrections.jsonl</code>) back to whoever sent you this page.</p>
