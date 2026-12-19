@@ -62,7 +62,7 @@ better than the one the text has.
 person read every line through the overlay and corrected 5 errors in the OCR text. The tool had
 flagged 4 of the 5. The one it missed was a `?` the tool had never seen in this book's type; the
 yellow "not learned yet" band marked that letter instead. On the 78 lines that were right, the
-tool raised 31 flags.
+tool raised 32 flags.
 
 **Planted errors.** The tool was also tested by putting one error at a time into lines
 known to be right, on pages it had not learned from, and counting how many it flagged. The
@@ -71,9 +71,9 @@ from five other page sides of each book. Two more page sides were tested.
 
 | book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | m for in or n for ri | in for m or ri for n | flags on lines with no planted error |
 |---|---|---|---|---|---|---|---|---|
-| Wallace (1992) | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 68 of 68 | 78 of 78 | 36 in 83 lines |
+| Wallace (1992) | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 68 of 68 | 78 of 78 | 38 in 83 lines |
 | Cherniss, English with Greek | 79 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 53 of 53 | 75 of 75 | 196 in 85 lines |
-| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 55 of 55 | 78 of 78 | 16 in 80 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 55 of 55 | 78 of 78 | 14 in 80 lines |
 
 Some flags on raw OCR mark real misreadings. In Cherniss, most are Greek that Kraken read as
 Latin letters. It missed 3 of the 5 wrong digits and 2 of the 78 dropped letters in Riezler's test.
@@ -306,12 +306,12 @@ no planted error:
 
 | book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
 |---|---|---|---|---|---|---|
-| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 36 in 83 lines |
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 38 in 83 lines |
 | Cherniss, English with Greek | 79 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
-| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 14 in 80 lines |
 | Bonitz | 111 of 111 | 223 of 237 | 214 of 231 | 246 of 246 | 222 of 222 | 104 in 250 lines |
 
-The three English rows were measured again on 18 December, for the section "How well does it work?"
+The three English rows were measured again on 19 December, for the section "How well does it work?"
 above, which gives the same figures.
 
 The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek

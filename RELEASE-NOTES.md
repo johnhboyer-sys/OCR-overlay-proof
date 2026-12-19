@@ -24,7 +24,7 @@ It needs only Python 3.10 or later, numpy and Pillow. It runs on Linux, Mac and 
 - **`score`.** `overlay-proof score` counts the tool's flags against what a person corrected:
   how many real errors it caught, and how many flags fell on lines the person left alone. In
   one test a person read 83 lines of a page and corrected 5 errors. The tool had flagged 4 of
-  them, and raised 31 flags on the 78 lines that were right.
+  them, and raised 32 flags on the 78 lines that were right.
 - **Italic and raised letters are judged.** Italic words and raised note numbers get sorts of
   their own, found by slant and by height over the baseline. Before, they were learned as
   roman letters and caused false flags.
