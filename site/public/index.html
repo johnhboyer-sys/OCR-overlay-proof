@@ -96,6 +96,9 @@
   .hero .said { margin-top: .6rem; }
 
   .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: 2.5rem 0 0; }
+  .dl { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0 0 1.25rem; }
+  .button.big { font-size: 1.25rem; padding: .8rem 1.4rem; }
+  .button.alt { background: var(--blue); }
   .button { display: inline-block; padding: .55rem 1.1rem; border-radius: 3px; background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 700; }
   .button:hover { background: var(--blue); }
 
@@ -160,7 +163,7 @@
 <header>
   <div class="wrap">
     <a class="name" href="./" aria-label="Overlay"><span class="wm" aria-hidden="true"><span class="p"><span class="off">O</span><span class="off">v</span><span class="err0">e</span><span class="off" style="transform:scale(1.06)">r</span><span class="off">l</span><span class="off">a</span><span class="off" style="transform:scale(1.035)">y</span></span><span class="t"><span class="off" style="transform:scale(1.045)">O</span><span class="off" style="transform:translate(-.018em,.012em)">v</span><span class="err">e<b>a</b></span><span class="off">r</span><span class="off" style="transform:translate(.014em,-.008em)">l</span><span class="off">a</span><span class="off">y</span></span></span></a>
-    <nav><a href="#books">Examples</a><a href="guide.html">Guide</a><a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">GitHub</a></nav>
+    <nav><a href="#books">Examples</a><a href="guide.html">Guide</a><a href="#download">Download</a></nav>
   </div>
 </header>
 
@@ -200,7 +203,7 @@
     <div class="actions">
       <a class="button" href="demo/bonitz-218.html">Open a whole page</a>
       <a href="guide.html">Try it on your own scans</a>
-      <a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">Get the code</a>
+      <a class="button" href="#download">Download</a>
     </div>
 
     <h2 id="why">Why it's faster</h2>
@@ -476,7 +479,13 @@
       then <code>overlay-proof align</code> matches your text to its lines.</li>
     </ul>
 
-    <h2>Use it</h2>
+    <h2 id="download">Download</h2>
+    <div class="dl">
+      <a class="button big" href="https://github.com/johnhboyer-sys/OCR-overlay-proof/archive/refs/heads/main.zip">Download Overlay (ZIP)</a>
+      <a class="button big alt" href="https://colab.research.google.com/github/johnhboyer-sys/OCR-overlay-proof/blob/main/notebooks/try-overlay-proof.ipynb">Run it in Colab, no install</a>
+    </div>
+    <p>Free, MIT license. The <a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">code is on GitHub</a>.
+    New to this? The <a href="guide.html">guide</a> walks you through Colab step by step.</p>
     <div class="ways">
       <div>
         <h3>In your browser</h3>
