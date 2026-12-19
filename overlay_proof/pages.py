@@ -408,8 +408,9 @@ def split_columns(image: Path, lines: list[dict], n: int = 2, least: int = 3) ->
 
 
 def beside(l: dict, lines: list[dict], scale: float = 1.) -> list[dict]:
-    """The lines of the block that stand on the same line of the page as `l`, clear of it to its
-    left or right (a page number beside a running head): their ink is not `l`'s."""
+    """The lines of the page that stand on the same line of it as `l`, clear of it to its left or
+    right (a page number beside a running head, which the OCR may put in a block of its own):
+    their ink is not `l`'s."""
     h, gap = l['box'][3] - l['box'][1], max(10, 6 / scale)       # clear in scan pixels by more than the mask's 4 enlarged ones
     return [m for m in lines if m is not l
             and min(l['box'][3], m['box'][3]) - max(l['box'][1], m['box'][1]) > .5 * min(h, m['box'][3] - m['box'][1])
@@ -443,6 +444,7 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
         # a block in two sizes (text over notes): each part set at its own size
         parts += [(b, ls, page)] if len(sz) == 1 else \
             [(f'{b}~{n}', p, s) for n, (p, s) in enumerate(zip(sz, part_scales(image, sz, ratio)))]
+    read = [l for l in lines if l['read'].strip()]      # a line with no reading is often a speck: it hides no neighbour's ink
     for b, ls, scale in parts:
         ls = sorted(ls, key=lambda l: l['box'][1])
         m = 1.3 * tf.PITCH / scale                     # room above the first line and below the last
@@ -461,7 +463,7 @@ def columns(image: Path, lines: list[dict], scale: float | None = None, name: st
             rows.append({'id': l['id'], 'use': l['use'], 'text': l['text'], 'read': l['read'], 'edge': l.get('edge'),
                          'box': ((l['box'][1] - y0) * scale, (l['box'][3] - y0) * scale),
                          'gx': [((a + c) / 2 - x0) * scale for a, c in l['x']],
-                         'mask': [((m['box'][0] - x0) * scale, (m['box'][2] - x0) * scale) for m in beside(l, ls, scale)]})
+                         'mask': [((m['box'][0] - x0) * scale, (m['box'][2] - x0) * scale) for m in beside(l, read, scale)]})
         if rows:
             col = tf.cut_lines(gray, rows, f'{name}{b}')
             for l, r in zip(col, rows):
