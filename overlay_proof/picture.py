@@ -1,4 +1,4 @@
-"""The pictures: the scan in blue, the text set in the book's type in red, one over the other.
+"""The pictures: the scan in blue, the transcription set in the book's type in red, one over the other.
 Where they agree they make black; any colour left is a difference.
 
 Taken from the Bonitz overlay page (bonitz-text, `bonitz_pipeline/overlay_review.py`).
@@ -14,7 +14,7 @@ from . import typefit as tf
 
 
 def laid_over(ink, type_, other=None):
-    """The scan in blue and the text in red (each 0 to 1, 1 = ink).  `other` is the ink of the lines
+    """The scan in blue and the transcription in red (each 0 to 1, 1 = ink).  `other` is the ink of the lines
     above and below that reaches into this strip: drawn grey, not taken away.  Nothing here marks
     where a difference is."""
     a, b = (np.clip((x[..., None] - .08) / .8, 0, 1) for x in (ink, type_))
@@ -43,13 +43,40 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     own = tf._own(l)[tf.EDGE:-tf.EDGE, cut]
     grey = lambda x: np.repeat((1 - x)[..., None], 3, 2)
     both = laid_over(own, b, a - own)
-    xi, half = np.asarray(l['xi']) - cut.start, int(.3 * tf.H)
-    for i in unlearned(l):
-        x = xi[i]
-        lft = (xi[i - 1] + x) // 2 if i and 0 < x - xi[i - 1] < 2 * half else x - half
-        rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and 0 < xi[i + 1] - x < 2 * half else x + half
-        both[:, max(0, lft):max(0, rgt)] *= YELLOW
+    both[:, bands(np.asarray(l['xi']) - cut.start, l['k'], l['gap'], ty.T, both.shape[1])] *= YELLOW
     return {'ink': grey(a), 'type': grey(b), 'both': both}
+
+
+def bands(xi, k, gap, T: np.ndarray, width: int) -> np.ndarray:
+    """The columns the yellow bands cover.  For each letter with no picture, the band runs from the
+    drawn ink of the letter before it to that of the letter after it, in the same word, since the
+    OCR's place for an unlearned letter can sit off its middle (on the breathing of a capital, say).
+    Across a word space, or with no drawn neighbour near, that side reaches half a letter from its
+    place.  Bands that overlap are tinted once."""
+    half, reach = int(.3 * tf.H), int(1.2 * tf.H)
+    band = np.zeros(width, bool)
+    gone = unlearned({'k': k})
+    if not gone:
+        return band
+    ink = {}
+    def edges(s):                                        # first and last column a sort draws ink in
+        if s not in ink:
+            cols = np.flatnonzero(T[s].max(0) > .08)
+            ink[s] = (cols[0] - tf.HALF, cols[-1] - tf.HALF) if len(cols) else None
+        return ink[s]
+    for i in gone:
+        x = xi[i]
+        lft, rgt = x - half, x + half
+        if i and not gap[i] and k[i - 1] >= 0 and 0 < x - xi[i - 1] < reach and edges(k[i - 1]):
+            e = xi[i - 1] + edges(k[i - 1])[1] + 1
+            if e < x:
+                lft = e
+        if i + 1 < len(xi) and not gap[i + 1] and k[i + 1] >= 0 and 0 < xi[i + 1] - x < reach and edges(k[i + 1]):
+            e = xi[i + 1] + edges(k[i + 1])[0]
+            if e > x:
+                rgt = e
+        band[max(0, lft):max(0, rgt)] = True
+    return band
 
 
 def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
@@ -71,16 +98,36 @@ def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
 
 
 
-def png_data(im: np.ndarray, colours: int = 32) -> str:
+def _palette():
+    """Every colour `laid_over` can make, in steps: scan ink and type ink at eight strengths each
+    on white (close together near none, so a faint stroke is not lost to white), at five on the
+    grey of a neighbouring line, all with and without the yellow band.  A palette picked by how
+    common each colour is would drop the reds, which are few on any line and the point of it."""
+    from PIL import Image
+    def mixes(s):
+        a, b = (x.ravel() for x in np.meshgrid(s, s))
+        return laid_over(a[None], b[None])[0]
+    fine, coarse = mixes(np.array([0, .05, .12, .22, .36, .55, .77, 1])), mixes(np.linspace(0, 1, 5))
+    cols = np.concatenate([m * g * y for m, g in ((fine, 1), (coarse, .85), (coarse, .7))
+                           for y in (np.ones(3), YELLOW)])
+    pal = Image.new('P', (1, 1))
+    pal.putpalette(list(np.uint8(np.round(255 * cols)).ravel()))
+    return pal
+
+
+def png_data(im: np.ndarray) -> str:
     """The picture as a data: address, so the page needs no folder of images beside it.  Grey
-    pictures are kept grey and coloured ones cut to a few colours: the page then weighs a
-    third as much, and the eye sees no change."""
+    pictures are kept grey and coloured ones cut to the colours `_palette` lists: the page then
+    weighs a third as much, and every red and blue keeps its full strength."""
     import base64
     import io
     from PIL import Image
     b = io.BytesIO()
     pic = Image.fromarray(np.uint8(255 * np.clip(im, 0, 1)))
-    pic = pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6 else pic.quantize(colours)
+    pic = (pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6
+           else pic.quantize(palette=_palette(), dither=Image.Dither.NONE))
+    if pic.mode == 'P':                                  # keep only the colours the picture uses
+        pic = pic.remap_palette([int(i) for i in np.unique(np.asarray(pic))])
     pic.save(b, format='PNG', optimize=True)
     return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode('ascii')
 
@@ -117,12 +164,12 @@ button{{font:14px Georgia,serif;padding:.3rem .7rem}}
 <span class="seg"><button id="overlay" aria-pressed="true">Show overlay</button><button id="scan" aria-pressed="false">Show scan only</button></span>
 <button id="save">Save corrections</button> <span id="count"></span>
 {flagnote}</header>
-<p class="how">Each line of the book is shown as the scan and the text laid over each other.
+<p class="how">Each line of the book is shown as the scan and the transcription laid over each other.
 Where they agree the letters are black; where they disagree you will see <b class="scan">blue</b> (only in the
-scan) or <b class="ours">red</b> (only in the text). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
+scan) or <b class="ours">red</b> (only in the transcription). <b>Show scan only</b> and <b>Show overlay</b> at the top switch
 every line (or press <kbd>o</kbd>, or hold the space bar); tap or click a picture to switch that line alone.
 A <span class="unl">yellow</span> band marks a letter the tool has not learned yet (the pages it learned from never
-had it), so it shows only in blue: check it by eye. The line's label names such letters. To fix a line, click its text
+had it), so it shows only in blue: check it by eye. The line's label names such letters. To fix a line, click its transcription
 and type. Tick "read through" when you have read every line of a page, even if nothing on it needed fixing.
 Your work is kept in this browser as you go. When you are done, press <b>Save corrections</b> and send the file
 it gives you (<code>corrections.jsonl</code>) back to whoever sent you this page.</p>
