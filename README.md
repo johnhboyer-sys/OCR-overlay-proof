@@ -2,6 +2,8 @@
 
 **Find the mistakes in a computer's reading of a printed book, by looking at them.**
 
+See it on five books, with a step-by-step guide for people who don't code: **[overlay.johnhboyer.com](https://overlay.johnhboyer.com)**
+
 OCR software reads the scan of a page and types out a transcription. It gets some letters
 wrong, and reading the whole transcription against the scan to find them is slow. This tool
 makes it quick. It sets each line of the transcription in the book's own type and lays it over

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The O as the scan has it (blue, a little left) and as the text has it (red, a little right): black where they agree. -->
+  <defs>
+    <mask id="scan"><rect width="64" height="64" fill="#000"/><ellipse cx="29.5" cy="32" rx="19" ry="23" fill="none" stroke="#fff" stroke-width="9"/></mask>
+  </defs>
+  <ellipse cx="29.5" cy="32" rx="19" ry="23" fill="none" stroke="#1a5ae0" stroke-width="9"/>
+  <ellipse cx="34.5" cy="32" rx="19" ry="23" fill="none" stroke="#d01010" stroke-width="9"/>
+  <ellipse cx="34.5" cy="32" rx="19" ry="23" fill="none" stroke="#111" stroke-width="9" mask="url(#scan)"/>
+</svg>

@@ -1,0 +1,15 @@
+{
+  // The product page as a Cloudflare Worker serving static files, the way
+  // greekdrama.johnhboyer.com and aristotle.johnhboyer.com run. No Worker script.
+  // Deploy from this folder: CLOUDFLARE_ACCOUNT_ID=6ff75c6d6c06d1092df2c7efd42077ba npx wrangler deploy
+  // overlay.johnhboyer.com: John's choice, 2026-12-19. The workers.dev address stays off.
+  "name": "overlay-proof",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "overlay.johnhboyer.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}
