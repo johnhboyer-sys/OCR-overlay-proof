@@ -12,6 +12,11 @@ Look in their folder. You need page images (PNG, JPEG or TIFF), or a PDF to take
 Ask only what you cannot see:
 
 - Do they already have a transcription? If so, in what form (ALTO or PAGE XML, plain text)?
+  ALTO or PAGE XML goes beside each scan as its lines file. For plain text, put one `NAME.txt`
+  beside each scan (one line per printed line: the whole left column, then the whole right),
+  run `overlay-proof align PAGES --out rulings.jsonl --json`, and give `--rulings rulings.jsonl`
+  to `check`. Give `align` and `check` the same `--columns` and `--marks`. Read its report: tell the person about any
+  `low` or `unmatched` line, since the text and the scan slipped apart there.
 - What language and script is the book?
 - Which pages are the book's own text (not title pages, plates or indexes)?
 
