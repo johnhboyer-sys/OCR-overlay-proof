@@ -152,6 +152,7 @@ overlay-proof marks pages/ --out marks           # how the OCR wrote each mark, 
 overlay-proof learn checked/ --type type.npz     # learn from pages whose text is checked
 overlay-proof check pages/ --type type.npz       # overlay pages and a list of flags
 overlay-proof measure test/ --type type.npz      # plant errors on checked pages not learned from
+overlay-proof align pages/ --out rulings.jsonl   # rulings from a plain-text transcription
 ```
 
 `marks` lists every mark the OCR wrote (comma, stop, quotation marks, the hyphen sign) with
@@ -184,6 +185,35 @@ from, and the corrections of someone who read without `--show-flags`. Unlike `me
 plants made-up errors, this scores the OCR's real ones.
 
 `overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
+
+## Check a transcription you already have
+
+Someone else may have read the book for you: a person, a language model, another OCR. If they
+gave you PAGE or ALTO XML, `check` takes it as it is. If they gave you plain text, `align`
+turns it into rulings. Put one text file beside each scan with the same name (`p218.txt` beside
+`p218.jpg`), or in a folder of its own, with one line of text for each printed line, in reading
+order: the left column first, then the right. Blank lines are ignored.
+
+```
+overlay-proof align pages/ --columns 2 --out rulings.jsonl
+overlay-proof check pages/ --columns 2 --rulings rulings.jsonl --type type.npz
+```
+
+`--text FILE` names the file for a single scan, and `--text FOLDER` a folder of NAME.txt files.
+Give `--marks` the same table as to `check`.
+
+`align` sorts the OCR's lines top to bottom in each column and matches the text's lines to
+them in order. If the OCR found lines the text lacks (running heads, page numbers, stray marks),
+it drops them one at a time, each time the one whose loss makes the rest fit best by text
+similarity. A dropped line gets a ruling with empty text, so `check` lists it as "not set" and
+shows no reading for it. If the text has lines the OCR did not find, those match nothing and
+are listed. It never changes the text but to put it in NFC.
+
+It prints the lines matched in each column, the lines dropped (with the OCR's reading), the text
+lines left over, and each matched pair less than half alike, which is likely a wrong match: if
+you see one, the lines slipped there, so look at the text near it. `--json` gives the same as
+one JSON object. The match is by order and text only, so a transcription that merges or splits
+lines will slip; correct the text file and run `align` again.
 
 ## How many pages to learn from
 

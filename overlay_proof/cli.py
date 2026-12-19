@@ -9,6 +9,7 @@ PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see p
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
     overlay-proof score   SCANS... --type T --rulings R  the flags against a person's corrections
     overlay-proof export  SCANS... --rulings R --out D   pages read through, as training lines for Kraken
+    overlay-proof align   SCANS... --text T --out R     match a plain-text transcription to the OCR's lines
     overlay-proof demo    DIR                           learn and check on a made-up book
 
 Add --json to any command for one JSON object on standard output (progress goes to standard
@@ -23,7 +24,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import check, marks, pages, picture, rulings, score, synth, typefit as tf
+from . import align, check, marks, pages, picture, rulings, score, synth, typefit as tf
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
 
@@ -112,6 +113,14 @@ def main(argv=None) -> None:
     e.add_argument('--columns', type=int, default=1, choices=(1, 2))
     e.add_argument('--marks', type=Path, help="the marks table, as given to learn")
     e.add_argument('--json', action='store_true', help='print the result as one JSON object')
+    g = sub.add_parser('align')
+    g.add_argument('scans', nargs='+', help='scan files, or folders of them')
+    g.add_argument('--text', type=Path, help='the transcription: a text file (for one scan) or a folder of NAME.txt; '
+                   'default: NAME.txt beside each scan')
+    g.add_argument('--out', type=Path, required=True, help='the rulings file to write (JSON lines)')
+    g.add_argument('--columns', type=int, default=1, choices=(1, 2))
+    g.add_argument('--marks', type=Path, help="the marks table, as given to check")
+    g.add_argument('--json', action='store_true', help='print the result as one JSON object')
     d = sub.add_parser('demo')
     d.add_argument('dir', type=Path)
     a = ap.parse_args(argv)
@@ -219,6 +228,41 @@ def main(argv=None) -> None:
         say(f'{n} lines -> {a.out}' + (f'; {missing} rulings are for other pages' if missing else ''))
         say(f'train with: ketos train -f path -i MODEL --resize union {a.out}/*.png')
         result = {'lines': n, 'per_scan': per, 'unmatched_rulings': missing, 'out': str(a.out)}
+
+    elif a.do == 'align':
+        scans = _scans(a.scans)
+        names = _names(scans)
+        if a.text and a.text.is_file() and len(scans) > 1:
+            raise SystemExit('--text is one file, but several scans were given: give a folder of NAME.txt files')
+        per, n, rows = {}, 0, []
+        for s in scans:
+            t = a.text if a.text and a.text.is_file() else (a.text or s.parent) / f'{names[s]}.txt'
+            if not t.exists():
+                raise SystemExit(f'{s.name}: no transcription at {t}')
+            text = align.read_text(t)
+            if not text:
+                raise SystemExit(f'{t}: no lines of text')
+            L = _lines(s, a.columns)
+            if table:
+                marks.rewrite(L, table)
+            got = align.align(L, text, a.columns == 2)
+            rows += [{'page': names[s], **r} for r in got.pop('rows')]
+            per[names[s]] = got
+            log(f'{s.name}: {got["ocr_lines"]} OCR lines, {got["text_lines"]} of text')
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        with open(a.out, 'w', encoding='utf-8') as fh:
+            for r in rows:
+                fh.write(json.dumps(r, ensure_ascii=False) + '\n')
+        for name, p in per.items():
+            say(f'{name}: matched ' + ', '.join(f'{c} {k}' for c, k in p['matched'].items()) + ' lines')
+            for d_ in p['dropped']:
+                say(f'  dropped ({d_["column"]}) {d_["id"]}: {d_["text"]!r}')
+            for m in p['low']:
+                say(f'  low similarity {m["sim"]:.2f}: text line {m["line"]} {m["text"]!r} against OCR {m["id"]} {m["ocr"]!r}')
+            for u in p['unmatched']:
+                say(f'  left over, matches no OCR line: text line {u["line"]} {u["text"]!r}')
+        say(f'{len(rows)} rulings -> {a.out}')
+        result = {'rulings': str(a.out), 'scans': per}
 
     elif a.do == 'demo':
         result = None
