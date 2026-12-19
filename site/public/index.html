@@ -95,10 +95,13 @@
   .hero .row, .hero .said { max-width: var(--wide); margin-left: auto; margin-right: auto; padding: 0 1.25rem; }
   .hero .said { margin-top: .6rem; }
 
-  .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: 2.5rem 0 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; margin: 2.5rem 0 0; }
+  .button.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+  @media (max-width: 600px) { .actions, .dl { flex-direction: column; align-items: stretch; } .actions .button, .dl .button { text-align: center; } }
   .copy { position: relative; } .copy pre { padding-right: 5.5rem; } .copy.big { max-width: var(--measure); margin-bottom: 2.5rem; } .copy.big pre { font-size: 1rem; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
   .copy button { position: absolute; top: .5rem; right: .5rem; font: inherit; font-size: .9rem; padding: .3rem .7rem; border: 1px solid var(--ink); border-radius: 3px; background: var(--ink); color: var(--paper); cursor: pointer; min-height: 2.25rem; }
   html:not(.js) .copy button { display: none; }
+  @media (max-width: 600px) { .copy pre { padding-right: 1rem; } .copy button { position: static; margin-top: .5rem; width: 100%; } }
   .dl { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0 0 1.25rem; }
   .button.big { font-size: 1.25rem; padding: .8rem 1.4rem; }
   .button.alt { background: var(--blue); }
@@ -205,8 +208,8 @@
     shows.</p>
     <div class="actions">
       <a class="button" href="demo/bonitz-218.html">Open a whole page</a>
-      <a href="guide.html">Try it on your own scans</a>
-      <a class="button" href="#download">Download</a>
+      <a class="button alt" href="#download">Download</a>
+      <a class="button ghost" href="guide.html">Try it on your own scans</a>
     </div>
 
     <h2 id="why">Why it's faster</h2>
@@ -547,8 +550,7 @@
 
 <footer>
   <div class="wrap">
-    <p>MIT license. <a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">Code on GitHub</a>.
-    The Bonitz, Jowett, Cicero and Fischer scans are of books out of copyright, from the Internet Archive. The two Wallace lines are short quotations from a book in copyright.</p>
+    <p>MIT license. <a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">Code on GitHub</a>.</p>
   </div>
 </footer>
 
