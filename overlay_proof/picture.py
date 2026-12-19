@@ -71,16 +71,31 @@ def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
 
 
 
-def png_data(im: np.ndarray, colours: int = 32) -> str:
+def _palette():
+    """Every colour `laid_over` can make, in steps: scan ink and type ink at six strengths each,
+    on white, on the grey of a neighbouring line, and under the yellow band.  A palette picked by
+    how common each colour is would drop the reds, which are few on any line and the point of it."""
+    from PIL import Image
+    s = np.linspace(0, 1, 6)
+    a, b = (x.ravel() for x in np.meshgrid(s, s))
+    mix = laid_over(a[None], b[None])[0]
+    cols = np.concatenate([mix * g * y for g in (1, .85, .7) for y in (np.ones(3), YELLOW)])
+    pal = Image.new('P', (1, 1))
+    pal.putpalette(list(np.uint8(np.round(255 * cols)).ravel()))
+    return pal
+
+
+def png_data(im: np.ndarray) -> str:
     """The picture as a data: address, so the page needs no folder of images beside it.  Grey
-    pictures are kept grey and coloured ones cut to a few colours: the page then weighs a
-    third as much, and the eye sees no change."""
+    pictures are kept grey and coloured ones cut to the colours `_palette` lists: the page then
+    weighs a third as much, and every red and blue keeps its full strength."""
     import base64
     import io
     from PIL import Image
     b = io.BytesIO()
     pic = Image.fromarray(np.uint8(255 * np.clip(im, 0, 1)))
-    pic = pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6 else pic.quantize(colours)
+    pic = (pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6
+           else pic.quantize(palette=_palette(), dither=Image.Dither.NONE))
     pic.save(b, format='PNG', optimize=True)
     return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode('ascii')
 
