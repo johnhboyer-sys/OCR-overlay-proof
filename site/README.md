@@ -17,4 +17,4 @@ The product page for the tool, served by Cloudflare as static files (`wrangler.j
 
 Deploy from this folder, with wrangler signed in to the account that holds johnhboyer.com:
 
-    npx wrangler deploy
+    CLOUDFLARE_ACCOUNT_ID=6ff75c6d6c06d1092df2c7efd42077ba npx wrangler deploy
