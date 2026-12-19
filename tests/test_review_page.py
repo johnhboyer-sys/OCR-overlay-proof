@@ -137,3 +137,44 @@ def test_rare_letters_with_a_picture_are_not_unlearned():
     """Only a letter with no picture (k < 0) gets the yellow band.  One seen even once or twice is
     drawn, so the reader can hold it against the scan."""
     assert picture.unlearned({'k': [0, 1, -1, 0]}) == [2]
+
+
+def test_a_few_red_pixels_keep_their_red():
+    """A line is mostly black, white and grey; the few red pixels of a wrong letter must come
+    out red in the page's picture, not as the nearest of the common colours."""
+    import base64
+    import io
+
+    import numpy as np
+    from PIL import Image
+    ink, type_ = np.zeros((80, 400)), np.zeros((80, 400))
+    ink[20:60, :380] = type_[20:60, :380] = np.linspace(.05, 1, 380)   # agreed ink, every strength
+    ink[60:75, :380] = np.linspace(0, 1, 380)            # scan ink alone, every strength: many blues
+    type_[5:20, :380] = np.linspace(0, .5, 380)          # and some pale reds
+    type_[20:60, 390:394] = 1                            # a stroke only the text has
+    ink[20:60, 396:400] = 1                              # a stroke only the scan has
+    both = picture.laid_over(ink, type_)
+    src = picture.png_data(both)
+    got = np.asarray(Image.open(io.BytesIO(base64.b64decode(src.split(',')[1]))).convert('RGB')) / 255
+    assert np.abs(got - both).max() < .16
+    r, g, b = got[40, 392]
+    assert r > .9 and g < .15 and b < .15
+    r, g, b = got[40, 398]
+    assert r < .1 and b > .9
+    pale = picture.laid_over(np.full((4, 4), .2), np.zeros((4, 4)))     # a faint stroke of scan ink
+    got = np.asarray(Image.open(io.BytesIO(base64.b64decode(picture.png_data(pale).split(',')[1]))).convert('RGB')) / 255
+    assert got[0, 0, 2] - got[0, 0, 0] > .05                             # still blue, not white
+    pale = picture.laid_over(np.zeros((4, 4)), np.full((4, 4), .2))     # and of type ink
+    got = np.asarray(Image.open(io.BytesIO(base64.b64decode(picture.png_data(pale).split(',')[1]))).convert('RGB')) / 255
+    assert got[0, 0, 0] - got[0, 0, 2] > .05
+
+
+def test_a_picture_keeps_only_the_colours_it_uses():
+    import base64
+    import io
+
+    import numpy as np
+    from PIL import Image
+    im = picture.laid_over(np.eye(8), np.eye(8)[::-1])
+    got = Image.open(io.BytesIO(base64.b64decode(picture.png_data(im).split(',')[1])))
+    assert got.mode == 'P' and len(got.getpalette()) // 3 <= 4

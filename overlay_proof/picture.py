@@ -44,11 +44,13 @@ def line_images(l: dict, ty: tf.Type) -> dict[str, np.ndarray]:
     grey = lambda x: np.repeat((1 - x)[..., None], 3, 2)
     both = laid_over(own, b, a - own)
     xi, half = np.asarray(l['xi']) - cut.start, int(.3 * tf.H)
+    band = np.zeros(both.shape[1], bool)                 # bands that overlap are tinted once
     for i in unlearned(l):
         x = xi[i]
         lft = (xi[i - 1] + x) // 2 if i and 0 < x - xi[i - 1] < 2 * half else x - half
         rgt = (x + xi[i + 1]) // 2 if i + 1 < len(xi) and 0 < xi[i + 1] - x < 2 * half else x + half
-        both[:, max(0, lft):max(0, rgt)] *= YELLOW
+        band[max(0, lft):max(0, rgt)] = True
+    both[:, band] *= YELLOW
     return {'ink': grey(a), 'type': grey(b), 'both': both}
 
 
@@ -71,16 +73,36 @@ def sheet(ty: tf.Type, path: Path, per: int = 14) -> None:
 
 
 
-def png_data(im: np.ndarray, colours: int = 32) -> str:
+def _palette():
+    """Every colour `laid_over` can make, in steps: scan ink and type ink at eight strengths each
+    on white (close together near none, so a faint stroke is not lost to white), at five on the
+    grey of a neighbouring line, all with and without the yellow band.  A palette picked by how
+    common each colour is would drop the reds, which are few on any line and the point of it."""
+    from PIL import Image
+    def mixes(s):
+        a, b = (x.ravel() for x in np.meshgrid(s, s))
+        return laid_over(a[None], b[None])[0]
+    fine, coarse = mixes(np.array([0, .05, .12, .22, .36, .55, .77, 1])), mixes(np.linspace(0, 1, 5))
+    cols = np.concatenate([m * g * y for m, g in ((fine, 1), (coarse, .85), (coarse, .7))
+                           for y in (np.ones(3), YELLOW)])
+    pal = Image.new('P', (1, 1))
+    pal.putpalette(list(np.uint8(np.round(255 * cols)).ravel()))
+    return pal
+
+
+def png_data(im: np.ndarray) -> str:
     """The picture as a data: address, so the page needs no folder of images beside it.  Grey
-    pictures are kept grey and coloured ones cut to a few colours: the page then weighs a
-    third as much, and the eye sees no change."""
+    pictures are kept grey and coloured ones cut to the colours `_palette` lists: the page then
+    weighs a third as much, and every red and blue keeps its full strength."""
     import base64
     import io
     from PIL import Image
     b = io.BytesIO()
     pic = Image.fromarray(np.uint8(255 * np.clip(im, 0, 1)))
-    pic = pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6 else pic.quantize(colours)
+    pic = (pic.convert('L') if np.ptp(im, axis=-1).max() < 1e-6
+           else pic.quantize(palette=_palette(), dither=Image.Dither.NONE))
+    if pic.mode == 'P':                                  # keep only the colours the picture uses
+        pic = pic.remap_palette([int(i) for i in np.unique(np.asarray(pic))])
     pic.save(b, format='PNG', optimize=True)
     return 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode('ascii')
 
