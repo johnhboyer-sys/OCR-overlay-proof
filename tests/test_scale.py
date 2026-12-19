@@ -156,3 +156,25 @@ def test_a_neighbour_at_a_small_scale_is_clear_by_more_than_the_mask():
     l, near = mk(100, 150), mk(160, 190)
     assert pages.beside(l, [l, near], scale=1.) == [near]
     assert pages.beside(l, [l, near], scale=.25) == []      # 10 scan px is 2.5 enlarged ones: the mask would reach l
+
+
+def test_ink_of_a_line_in_another_block_beside_this_one_is_not_this_ones(tmp_path):
+    """The OCR may put the running head in a block of its own (Wallace p. 35): it is still beside
+    the page number, and its letters must not show in the number's strip."""
+    from overlay_proof import typefit as tf
+    a = np.full((260, 900), 255, np.uint8)
+    for x0 in (60, 560):
+        for x in range(x0, x0 + 90, 15):
+            a[100:134, x:x + 4] = 0
+    for y in (20, 180):                                   # page-wide lines over and under: the block's crop takes in the head
+        for x in range(60, 800, 15):
+            a[y:y + 34, x:x + 4] = 0
+    img = tmp_path / 'p.png'
+    Image.fromarray(a).save(img)
+    mk = lambda i, b, x0, x1, y0: {'id': i, 'block': b, 'box': [x0, y0, x1, y0 + 34], 'read': 'hhhhhh', 'text': 'hhhhhh',
+                                   'use': True, 'x': [[x0 + 15 * c, x0 + 15 * c + 8] for c in range(6)]}
+    L = [mk('top', 'b', 60, 800, 20), mk('left', 'b', 60, 150, 100), mk('right', 'h', 560, 650, 100), mk('low', 'b', 60, 800, 180)]
+    left = next(l for col in pages.columns(img, L, scale=1.0) for l in col if l['id'] == 'left')
+    assert left['P'][:, tf.PAD + 480:tf.PAD + 720].sum() == 0
+    stems = (left['P'][:, :tf.PAD + 400] > .5).any(0).astype(int)
+    assert (np.diff(stems) == 1).sum() == 6                      # all six of its own letters are there
