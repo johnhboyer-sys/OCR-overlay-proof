@@ -99,6 +99,9 @@ def test_notes_in_a_block_of_their_own_are_sized_by_their_letters(tmp_path):
     assert out[1][2] == 1.
     out = pages.own_size(img, [('b', text, 1.), ('n', notes, .9)], [True, False])
     assert out[1][2] == .9
+    img, L = _page(tmp_path, [(12, 50, 16), (6, 60, 20)])      # notes the largest part, or a heading in larger type
+    out = pages.own_size(img, [('n', L[:12], 1.), ('b', L[12:], 1.)], [True, True])
+    assert out[1][2] == 1.
 
 
 def test_letter_height_does_not_run_into_the_next_line(tmp_path):

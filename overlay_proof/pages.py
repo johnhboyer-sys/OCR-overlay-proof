@@ -289,8 +289,9 @@ def own_size(image: Path, parts: list[tuple], whole: list[bool], least: int = 4,
     """Each (block, lines, scale) of a page, with a block in one size that stands apart from the
     text (notes the OCR gave a block of their own) set at its letters against those of the page's
     largest part, as `part_scales` sets the parts of one block.  Only blocks `whole` (not parted
-    by `sizes`) of `least` lines or more whose letters differ by more than `step` are changed: a
-    heading or a page number keeps the page's scale."""
+    by `sizes`) of `least` lines or more whose letters are smaller by more than `step` are changed:
+    a heading, a page number or a block in larger type keeps the page's scale, and so does the text
+    where the notes are the largest part."""
     if len(parts) < 2:
         return parts
     _, main, s = max(parts, key=lambda p: len(p[1]))
@@ -298,7 +299,7 @@ def own_size(image: Path, parts: list[tuple], whole: list[bool], least: int = 4,
     out = []
     for (b, ls, sc), w in zip(parts, whole):
         h = letter_height(image, ls) if w and ls is not main and len(ls) >= least else float('nan')
-        if np.isfinite(x) and np.isfinite(h) and h > 0 and abs(x / h - 1) > step:
+        if np.isfinite(x) and np.isfinite(h) and h > 0 and x / h - 1 > step:
             sc = s * x / h
         out.append((b, ls, sc))
     return out
