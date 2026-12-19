@@ -161,3 +161,20 @@ def test_a_few_red_pixels_keep_their_red():
     assert r > .9 and g < .15 and b < .15
     r, g, b = got[40, 398]
     assert r < .1 and b > .9
+    pale = picture.laid_over(np.full((4, 4), .2), np.zeros((4, 4)))     # a faint stroke of scan ink
+    got = np.asarray(Image.open(io.BytesIO(base64.b64decode(picture.png_data(pale).split(',')[1]))).convert('RGB')) / 255
+    assert got[0, 0, 2] - got[0, 0, 0] > .05                             # still blue, not white
+    pale = picture.laid_over(np.zeros((4, 4)), np.full((4, 4), .2))     # and of type ink
+    got = np.asarray(Image.open(io.BytesIO(base64.b64decode(picture.png_data(pale).split(',')[1]))).convert('RGB')) / 255
+    assert got[0, 0, 0] - got[0, 0, 2] > .05
+
+
+def test_a_picture_keeps_only_the_colours_it_uses():
+    import base64
+    import io
+
+    import numpy as np
+    from PIL import Image
+    im = picture.laid_over(np.eye(8), np.eye(8)[::-1])
+    got = Image.open(io.BytesIO(base64.b64decode(picture.png_data(im).split(',')[1])))
+    assert got.mode == 'P' and len(got.getpalette()) // 3 <= 4
