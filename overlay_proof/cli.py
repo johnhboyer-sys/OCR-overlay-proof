@@ -226,13 +226,14 @@ def main(argv=None) -> None:
         log('made 3 pages in', a.dir)
         main(['learn', str(ims[0]), str(ims[1]), '--type', str(a.dir / 'type.npz')])
         L = pages.read_lines(ims[2].with_suffix('.jsonl'))
-        L[2]['text'] = L[2]['text'].replace('m', 'rn', 1)       # two errors for the eye to find: rn for m,
-        L[9]['text'] = L[9]['text'].replace('t', '', 1)         # and a letter left out
+        for i, a, b in ((2, 'his', 'bis'), (9, 'quoddam', 'quodam')):   # two errors for the eye to find:
+            assert a in L[i]['text'], (i, L[i]['text'])                 # a wrong letter, a letter left out
+            L[i]['text'] = L[i]['text'].replace(a, b, 1)
         with open(ims[2].with_suffix('.jsonl'), 'w', encoding='utf-8') as fh:
             for l in L:
                 fh.write(json.dumps(l) + '\n')
         main(['check', str(ims[2]), '--type', str(a.dir / 'type.npz'), '--out', str(a.dir / 'overlay')])
-        print('two errors were planted on page 3, in lines l002 and l009')
+        print('two errors were planted on page 3: bis for his in line 3, quodam for quoddam in line 10')
     if as_json and result is not None:
         print(json.dumps(result, ensure_ascii=False))
 

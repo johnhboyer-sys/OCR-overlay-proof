@@ -642,7 +642,7 @@ def extend(ty: Type, columns: list[list[dict]], log=lambda *a: None, run=map) ->
         new = [s for s in new if got[s]]           # a ligature whose letters all stood apart is no sort here
         T, off, rt, lf = [], [], [], []
         for s in new:
-            G, sh = [g if len(got[s]) >= 5 else g * m for g, _, _, m in got[s]], [(0, 0)] * len(got[s])
+            G, sh = [g if len(got[s]) >= 10 else g * m for g, _, _, m in got[s]], [(0, 0)] * len(got[s])   # the median of a few still keeps a frequent neighbour
             cut = lambda g, d, x: g[2 + d:2 + d + H, 12 + x:12 + x + W]
             window = broad if s[0].isupper() else narrow
             if window is broad:              # centre each on its own edges, breathing and all: H has two like stems
