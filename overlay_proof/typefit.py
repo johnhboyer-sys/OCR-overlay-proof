@@ -970,6 +970,19 @@ ALIEN = .1              # foreign ink, as a share of the letter: more than a wor
 MIN_CHECK = 5           # a sort seen fewer times is drawn, but not trusted to judge
 
 
+def span(l: dict, whole: tuple[int, int]) -> tuple[int, int]:
+    """The part of the line to show and judge: its column's edges where the page has two columns
+    (`whole` where it has none), widened to take in the ink the OCR read on this line, so a
+    headword set out into the margin is neither cut off its picture nor passed over, even where
+    the text leaves it out.  The OCR's places, not the text's: a text with more letters than the
+    ink has some placed at the strip's end, which would open it to the gutter."""
+    lo, hi = l.get('edge', whole)
+    gx = l.get('gx', ())
+    if 'edge' in l and len(gx):
+        lo, hi = min(lo, int(min(gx)) - HALF), max(hi, int(max(gx)) + HALF)
+    return lo, hi
+
+
 def flags(l: dict, s: dict, swap=SWAP, held=HELD, loose=LOOSE,
           count=None) -> list[dict]:
     out = []
@@ -993,7 +1006,7 @@ def flags(l: dict, s: dict, swap=SWAP, held=HELD, loose=LOOSE,
         if not marked & {i, i + 1}:
             out = [f for f in out if f['i'] not in (i, i + 1)]
             out.append({'kind': 'tight', 'i': i, 'x': int(l['xi'][i]), 'has': l['ch'][i] + l['ch'][i + 1], 'fits': '', 'by': float(short)})
-    lo, hi = l.get('edge', (0, l['P'].shape[1]))      # outside it: gutter, line numbers
+    lo, hi = span(l, (0, l['P'].shape[1]))      # outside it: the gutter and line numbers past the line's ink
     blind = [int(x) for x, k in zip(l['xi'], l['k']) if k < 0]
     for g, c, x in s['loose']:
         if g > loose and lo <= x <= hi and all(abs(x - b) > 30 for b in blind):

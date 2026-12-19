@@ -194,3 +194,23 @@ def test_a_word_of_diagonal_strokes_joins_italic_only_between_italic_words():
     assert styles(l) == [tf.ITAL, '-'] + ['-'] * 4
     l = set_line(['mulin', 'wwvy', 'mulin'] + ROMAN, lean=[.3, .3, .3] + [0] * 4)
     assert styles(l) == [tf.ITAL] * 3 + ['-'] * 4
+
+
+
+def test_a_headword_set_out_past_the_column_edge_is_shown_and_judged():
+    """A dictionary sets each headword out into the margin (Bonitz's δυάς): the column's usual
+    edge must not cut it off the line's picture, nor keep it from being checked."""
+    P = np.zeros((10, 900))
+    l = {'P': P, 'xi': np.array([60, 200, 600]), 'gx': np.array([60., 90., 200., 600.]), 'edge': (150, 700)}
+    lo, hi = tf.span(l, (0, 900))
+    assert lo <= 60 - tf.HALF and hi == 700
+    # a text with letters past the ink: those placed at the strip's end do not open it
+    assert tf.span({**l, 'xi': np.array([60, 200, 600, 869])}, (0, 900)) == (lo, hi)
+    assert tf.span({**l, 'gx': np.array([200., 600.])}, (0, 900)) == (150, 700)
+    assert tf.span({'P': P, 'xi': np.array([100, 300]), 'gx': np.array([100., 300.])}, (0, 900)) == (0, 900)
+    # the check looks for a missing letter there too: ink left over at x=75, in the headword
+    l.update(ch=['δ', 'ς', 'α'], k=np.array([0, 1, 2]))
+    s = {'margin': np.zeros(3), 'free': np.zeros(3), 'alien': np.zeros(3), 'held': np.ones(3),
+         'other': ['', '', ''], 'loose': [(20., 'υ', 75)], 'dot': np.full(3, np.nan), 'tight': []}
+    assert [f['kind'] for f in tf.flags(l, s, count=np.array([50, 50, 50]))] == ['missing']
+    assert tf.flags({**l, 'gx': np.array([200., 600.])}, s, count=np.array([50, 50, 50])) == []
