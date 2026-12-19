@@ -116,8 +116,12 @@ of type served both), so a copy of the type gives each Greek capital its twin's 
 
 The notebook runs in your browser on Google Colab (or Kaggle). Press *Run all*: it first shows a
 made-up book with two planted errors, then asks for your own page scans, reads them with Kraken,
-learns their type, and gives you the review page to download. A free GPU makes the reading faster
-(*Runtime → Change runtime type → T4 GPU*).
+learns their type, and downloads `overlay-results.zip`: the review page (`review-page.html`), each
+page's text (`transcription-text/`), Kraken's reading with line positions (`transcription-xml/`),
+the learned type (`learned-type.npz`) and a `READ-ME.txt`. To put corrections in, run it again and
+upload the page images, `overlay-results.zip` and the `corrections.jsonl` the review page saved:
+it skips reading and learning and gives a new zip with the corrected text. A free GPU makes the
+reading faster (*Runtime → Change runtime type → T4 GPU*).
 
 ## The easy way
 
@@ -265,6 +269,8 @@ rulings.jsonl` to `learn` and `check` to put them in place. The overlay page wri
 for you ("Save corrections"); add what it gives to the end of your rulings file
 (`cat corrections.jsonl >> rulings.jsonl`), since the last ruling for a line stands. You can
 also write the file by hand, or have a coding agent write it (see "The easy way").
+`overlay-proof text PAGES --rulings rulings.jsonl --out text` writes each page's transcription
+as plain text, `text/NAME.txt`, one line of print per line, with the corrections put in.
 `overlay-proof export PAGES --rulings rulings.jsonl --out gt` writes every line of pages you have read through as an image with its text beside it, the form Kraken's
 trainer reads with `ketos train -f path`.
 

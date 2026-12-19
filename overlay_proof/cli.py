@@ -9,6 +9,7 @@ PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see p
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
     overlay-proof score   SCANS... --type T --rulings R  the flags against a person's corrections
     overlay-proof export  SCANS... --rulings R --out D   pages read through, as training lines for Kraken
+    overlay-proof text    SCANS... --out D [--rulings R] each page's transcription as NAME.txt, corrections in
     overlay-proof align   SCANS... --text T --out R     match a plain-text transcription to the OCR's lines
     overlay-proof demo    DIR                           learn and check on a made-up book
 
@@ -113,6 +114,13 @@ def main(argv=None) -> None:
     e.add_argument('--columns', type=int, default=1, choices=(1, 2))
     e.add_argument('--marks', type=Path, help="the marks table, as given to learn")
     e.add_argument('--json', action='store_true', help='print the result as one JSON object')
+    x = sub.add_parser('text')
+    x.add_argument('scans', nargs='+', help='scan files, or folders of them')
+    x.add_argument('--rulings', type=Path, help='corrections (JSON lines) to put in place; without it, the OCR as it read')
+    x.add_argument('--out', type=Path, required=True, help='folder for NAME.txt, one per scan')
+    x.add_argument('--columns', type=int, default=1, choices=(1, 2))
+    x.add_argument('--marks', type=Path, help="the marks table, as given to check")
+    x.add_argument('--json', action='store_true', help='print the result as one JSON object')
     g = sub.add_parser('align')
     g.add_argument('scans', nargs='+', help='scan files, or folders of them')
     g.add_argument('--text', type=Path, help='the transcription: a text file (for one scan) or a folder of NAME.txt; '
@@ -230,6 +238,23 @@ def main(argv=None) -> None:
         say(f'{n} lines -> {a.out}' + (f'; {missing} rulings are for other pages' if missing else ''))
         say(f'train with: ketos train -f path -i MODEL --resize union {a.out}/*.png')
         result = {'lines': n, 'per_scan': per, 'unmatched_rulings': missing, 'out': str(a.out)}
+
+    elif a.do == 'text':
+        scans = _scans(a.scans)
+        names, n = _names(scans), 0
+        a.out.mkdir(parents=True, exist_ok=True)
+        for s in scans:
+            L = _lines(s, a.columns)
+            if table:
+                marks.rewrite(L, table)
+            n += sum(1 for l in L if (names[s], l['id']) in (ruled or {}) and ruled[names[s], l['id']]['text'] != l['text'])
+            rulings.apply(L, names[s], ruled or {}, only_ruled=False)
+            (a.out / f'{names[s]}.txt').write_text(''.join(l['text'] + '\n' for _, l in align.order(L, a.columns == 2)),
+                                                    encoding='utf-8')
+        missing = sum(1 for (pg, i) in (ruled or {}) if pg not in names.values())
+        say(f'{len(scans)} pages -> {a.out}' + (f', corrections in {n} of their lines' if ruled else '')
+            + (f'; {missing} corrections are for other pages' if missing else ''))
+        result = {'pages': len(scans), 'corrected_lines': n, 'unmatched_rulings': missing, 'out': str(a.out)}
 
     elif a.do == 'align':
         scans = _scans(a.scans)

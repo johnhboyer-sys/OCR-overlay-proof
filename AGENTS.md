@@ -119,7 +119,20 @@ Write each as one line of `rulings.jsonl`, and give `--rulings rulings.jsonl` to
 name); `id` is the line's id from `flags.tsv`. Lines listed in `flags.tsv` as "not set" could
 not be overlaid: ask the person to read those on the scan.
 
-## 8. Train Kraken on the corrected pages (optional)
+## 8. Give them the corrected text
+
+When they want the text, write it for them:
+
+```
+overlay-proof text PAGES --rulings rulings.jsonl --marks marks/marks.tsv --out text --json
+```
+
+Give it the same `--columns` as `check`. It writes `text/NAME.txt` for each scan: the
+transcription as plain text, one line of print per line, in reading order, with every
+correction put in. Tell them where it is. The lines files (`NAME.xml`) keep the OCR's own reading;
+`rulings.jsonl` holds every correction, so keep it with them.
+
+## 9. Train Kraken on the corrected pages (optional)
 
 When five pages are fully read through (every line of them goes into training, ruled or not):
 

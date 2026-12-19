@@ -194,16 +194,27 @@
   <p>Choose <b>Runtime → Run all</b>, or press <b>Run all</b> in the toolbar. Colab warns that
   the notebook was not written by Google; choose <b>Run anyway</b>.</p>
   <p>The notebook first sets itself up and runs a short demo on a made-up book; Colab may
-  download that demo page, which you can ignore. Then it stops at a <b>Choose files</b> button
+  download that demo page, <code>demo-review-page.html</code>, which you can ignore. Then it stops at a <b>Choose files</b> button
   under Part 2. Click it and select your scans.</p>
 
   <h2>4. Wait</h2>
   <p>Kraken reads each page, then the tool learns the font and builds the review page. Expect a
-  few minutes for a handful of pages, longer without a GPU. When it is done, Colab downloads a
-  second file called <code>index.html</code>. That is your review page.</p>
+  few minutes for a handful of pages, longer without a GPU. When it is done, Colab downloads
+  <code>overlay-results.zip</code>. Keep it: Colab deletes everything when you close it.</p>
+  <p>Double-click the zip to open it. Inside the <code>overlay-results</code> folder:</p>
+  <ul class="needs">
+    <li><code>review-page.html</code>: the review page, to read through and correct, or to send
+    to someone.</li>
+    <li><code>transcription-text</code>: each page's transcription as plain text, one file per
+    page.</li>
+    <li><code>transcription-xml</code>: Kraken's reading of each page with where every line
+    stands (PAGE XML), for eScriptorium or Transkribus.</li>
+    <li><code>learned-type.npz</code>: the font as the tool learned it. It saves learning again.</li>
+    <li><code>READ-ME.txt</code>: this list, and how to come back.</li>
+  </ul>
 
   <h2>5. Open the review page</h2>
-  <p>Double-click <code>index.html</code>. It opens in your browser. Each line of the book shows
+  <p>Double-click <code>review-page.html</code>. It opens in your browser. Each line of the book shows
   the scan in blue with the transcription in red on top, and the transcription in a box below.</p>
   <figure class="shot"><img src="img/guide-line.png" width="1100" height="282" alt="A line on the review page: black letters with one red χ, and the transcription in a box below"></figure>
   <p>Where the two agree, the letters are black. Look for color:</p>
@@ -239,9 +250,25 @@
   whoever gave you the page.</p>
 
   <h2>10. Share the page</h2>
-  <p>To have someone else proofread, send them <code>index.html</code>. It is one file with the
+  <p>To have someone else proofread, send them <code>review-page.html</code>. It is one file with the
   pictures inside. They need no Colab, no program and no transcription files: they open it in a
   browser and follow steps 5 to 9, then send you their <code>corrections.jsonl</code>.</p>
+
+  <h2>11. Get the corrected text</h2>
+  <p>Open <a href="https://colab.research.google.com/github/johnhboyer-sys/OCR-overlay-proof/blob/main/notebooks/try-overlay-proof.ipynb">the notebook</a>
+  again and choose <b>Run all</b>. At <b>Choose files</b>, select together your scans,
+  <code>overlay-results.zip</code> and <code>corrections.jsonl</code>. The notebook skips reading
+  and learning, so this takes a minute or two, and downloads a new
+  <code>overlay-results.zip</code>:</p>
+  <ul class="needs">
+    <li><code>transcription-text</code> now holds your corrected text.</li>
+    <li><code>review-page.html</code> has your corrections in place, to carry on reading.</li>
+    <li><code>all-corrections.jsonl</code> keeps every correction so far.</li>
+  </ul>
+  <p>Do this whenever you like, as often as you like. Keep only the newest zip: it holds everything.
+  If your computer unzipped it for you, select the files inside instead: those in
+  <code>transcription-xml</code>, <code>learned-type.npz</code> and
+  <code>all-corrections.jsonl</code>.</p>
 
   <h2>If something looks wrong</h2>
   <ul class="needs">

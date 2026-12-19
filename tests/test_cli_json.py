@@ -30,3 +30,20 @@ def test_export_lines(tmp_path, capsys):
     assert got['lines'] == 6 and got['unmatched_rulings'] == 1     # every line of a page read through
     assert (tmp_path / 'gt' / f"{ims[0].stem}-{L[1]['id']}.gt.txt").read_text() == 'a ruled line'
     assert (tmp_path / 'gt' / f"{ims[0].stem}-{L[2]['id']}.gt.txt").read_text() == L[2]['text']
+
+
+def test_text(tmp_path, capsys):
+    from overlay_proof import pages, rulings
+    ims = synth.book(tmp_path / 'b', pages=2, lines=5)
+    L = pages.read_lines(ims[0].with_suffix('.jsonl'))
+    R = tmp_path / 'corrections.jsonl'
+    rulings.add(R, ims[0].stem, L[1]['id'], 'a fixed line', L[1]['read'])
+    rulings.add(R, ims[0].stem, L[2]['id'], L[2]['text'], L[2]['read'])         # read through, left as it was
+    capsys.readouterr()
+    cli.main(['text', *map(str, ims), '--rulings', str(R), '--out', str(tmp_path / 't'), '--json'])
+    got = json.loads(capsys.readouterr().out)
+    assert got['pages'] == 2 and got['corrected_lines'] == 1
+    out = (tmp_path / 't' / f'{ims[0].stem}.txt').read_text(encoding='utf-8').splitlines()
+    assert out == [L[0]['text'], 'a fixed line', *(l['text'] for l in L[2:])]
+    cli.main(['text', str(ims[0]), '--out', str(tmp_path / 'ocr')])           # no corrections: the OCR's reading
+    assert (tmp_path / 'ocr' / f'{ims[0].stem}.txt').read_text(encoding='utf-8').splitlines() == [l['text'] for l in L]
