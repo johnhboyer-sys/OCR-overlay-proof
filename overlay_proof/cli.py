@@ -236,7 +236,8 @@ def main(argv=None) -> None:
             raise SystemExit('--text is one file, but several scans were given: give a folder of NAME.txt files')
         per, n, rows = {}, 0, []
         for s in scans:
-            t = a.text if a.text and a.text.is_file() else (a.text or s.parent) / f'{names[s]}.txt'
+            t = a.text if a.text and a.text.is_file() else \
+                a.text / f'{names[s]}.txt' if a.text else s.with_suffix('.txt')
             if not t.exists():
                 raise SystemExit(f'{s.name}: no transcription at {t}')
             text = align.read_text(t)
