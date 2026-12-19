@@ -209,7 +209,9 @@ def styled(column: list[dict]) -> None:
     over the baseline their ink ends.  A roman word of diagonal strokes (we, Way, 27) leans too, so
     a word mostly of them is left alone: it is judged as roman, as before.  A word is italic when its
     strokes lean LEAN_OVER more than those of the column's usual word (a column set wholly in italic,
-    or in any slanted type such as Bonitz's Greek, has none)."""
+    or in any slanted type such as Bonitz's Greek, has none).  A word that leans half as much is
+    italic too when an italic word stands next to it on its line (a heading whose words do not all
+    measure as italic alone); a word mostly of diagonal strokes, only between two italic words."""
     seen = []
     for l in column:
         P = l['P'][EDGE:-EDGE]
@@ -233,9 +235,25 @@ def styled(column: list[dict]) -> None:
                 l['raised'][i] = len(rows) > 0 and rows.max() <= UP - RAISED_BY
     usual = [s[3] for s in seen if not s[5] and sum(c.isalpha() for c in s[0]['read'][s[1]:s[2]]) >= 4]
     ref = float(np.median(usual)) if usual else 0.
-    for l, a, b, best, sharp, diagonal in seen:
-        if ref <= LEAN_BODY and not diagonal and best - ref >= LEAN_OVER and sharp >= LEAN_SHARP:
-            l['ital'][a:b] = True
+    if ref > LEAN_BODY:
+        return
+    lines = {}
+    for s in seen:
+        lines.setdefault(id(s[0]), []).append(s)
+    for ws in lines.values():
+        it = [not d and best - ref >= LEAN_OVER and sharp >= LEAN_SHARP for _, _, _, best, sharp, d in ws]
+        grew = True
+        while grew:
+            grew = False
+            for i, (_, _, _, best, _, d) in enumerate(ws):
+                if it[i] or best - ref < LEAN_OVER / 2:
+                    continue
+                left, right = i > 0 and it[i - 1], i + 1 < len(ws) and it[i + 1]
+                if (left and right) if d else (left or right):
+                    it[i] = grew = True
+        for (l, a, b, *_), t in zip(ws, it):
+            if t:
+                l['ital'][a:b] = True
 
 
 def set_text(l: dict, text: str) -> None:

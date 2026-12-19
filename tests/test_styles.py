@@ -171,3 +171,26 @@ def test_one_line_does_not_make_a_column_of_margin_numbers():
         l['P'][:, x:x + 10] = 1
     tf.margins(col)
     assert all(l['P'][:, x:x + 10].sum() > 0 for l, x in ((col[0], 80), (col[0], 100), (col[1], 90)))
+
+
+ROMAN = ['hill', 'nihil', 'unit', 'hill']           # upright words, so the column's usual slant stays upright
+
+
+def test_a_word_leaning_less_beside_an_italic_word_is_italic_too():
+    # a heading (Wallace p. 35, "Active and Passive Truth"): its words lean, but not all of them
+    # measure as italic alone; leaning half as much and next to an italic word is enough
+    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[.3, .15] + [0] * 4)
+    assert styles(l) == [tf.ITAL, tf.ITAL] + ['-'] * 4
+
+
+def test_a_word_leaning_less_with_no_italic_beside_it_is_roman():
+    l = set_line(['mulin', 'nihil'] + ROMAN, lean=[0, .15] + [0] * 4)
+    assert styles(l) == ['-'] * 6
+
+
+def test_a_word_of_diagonal_strokes_joins_italic_only_between_italic_words():
+    # a roman "we" beside an italic word stays roman; "New" in "Two New Sciences" is italic
+    l = set_line(['mulin', 'wwvy'] + ROMAN, lean=[.3, .3] + [0] * 4)
+    assert styles(l) == [tf.ITAL, '-'] + ['-'] * 4
+    l = set_line(['mulin', 'wwvy', 'mulin'] + ROMAN, lean=[.3, .3, .3] + [0] * 4)
+    assert styles(l) == [tf.ITAL] * 3 + ['-'] * 4
