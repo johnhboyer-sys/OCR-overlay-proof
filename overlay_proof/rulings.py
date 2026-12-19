@@ -28,14 +28,18 @@ def load(path: Path | None) -> dict[tuple[str, str], dict]:
             r = json.loads(line)
             r['text'] = unicodedata.normalize('NFC', r['text'])
             k, old = (r['page'], r['id']), out.get((r['page'], r['id']))
-            if old and old['text'] != _was(old) and r['text'] == _was(r) == _was(old):
+            if old and _n(old['text']) != _was(old) and _n(r['text']) == _was(r) == _was(old):
                 continue
             out[k] = r
     return out
 
 
+def _n(s: str) -> str:
+    return unicodedata.normalize('NFC', s.strip())
+
+
 def _was(r: dict) -> str | None:
-    return unicodedata.normalize('NFC', r['was'].strip()) if isinstance(r.get('was'), str) else None
+    return _n(r['was']) if isinstance(r.get('was'), str) else None
 
 
 def add(path: Path, page: str, id: str, text: str, was: str) -> dict:

@@ -296,3 +296,16 @@ def test_type_is_saved_at_the_name_given(tmp_path):
     ty.save(tmp_path / 'booktype')
     assert (tmp_path / 'booktype').exists() and not (tmp_path / 'booktype.npz').exists()
     assert tf.Type.load(tmp_path / 'booktype').sorts == ['a', 'b']
+
+
+def test_spaces_round_a_ruling_do_not_change_what_it_rules(tmp_path):
+    R = tmp_path / 'r.jsonl'
+    rows = [{'page': 'p', 'id': 'l1', 'text': 'æque', 'was': ' aque ', 'time': 1},
+            {'page': 'p', 'id': 'l1', 'text': ' aque ', 'was': ' aque ', 'time': 2}]
+    R.write_text(''.join(json.dumps(r) + '\n' for r in rows), encoding='utf-8')
+    assert rulings.load(R)[('p', 'l1')]['text'] == 'æque'
+
+
+def test_learn_refuses_a_type_named_like_its_sheet(tmp_path):
+    with pytest.raises(SystemExit, match='type file'):
+        cli.main(['learn', str(tmp_path / 'a.png'), '--type', str(tmp_path / 'book.png')])
