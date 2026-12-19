@@ -1,21 +1,83 @@
 # OCR-overlay-proof
 
-Check an OCR transcription against the scan it came from by setting the transcription in the
-book's own type and laying it over the ink.
+**Find the mistakes in a computer's reading of a printed book, by looking at them.**
+
+OCR software reads the scan of a page and types out the text. It gets some letters wrong, and
+reading the whole text against the page to find them is slow. This tool makes it quick. It
+sets each line of the text in the book's own type and lays it over the scan of that line.
+Where text and page agree, the letters are black. A letter that stands in the text but not on
+the page shows red. Ink that stands on the page but not in the text shows blue. Your eye goes
+straight to the red and blue.
+
+It makes one web page that you open in a browser. No programming is needed to read it.
+
+![The review page: line 41 has red and blue marks at the raised a and at the last letter](docs/review-overlay.png)
+*The review page, on a page of Bonitz's* Index Aristotelicus *(1870). The text is what a Kraken
+model read. On line 41 the model wrote a plain a in "984a11", where the book prints a raised a
+(red and blue), and it left the accent off the last letter, which shows blue.*
+
+![The same page with "Show scan only" on, and line 41 corrected in its box](docs/review-scan-only.png)
+*"Show scan only" switches every line to the plain scan, so you can see what the book really
+says. To fix a line, click its box and type. The top of the page counts your changes.*
+
+![A line with a yellow band over the capital Ἐ](docs/review-not-learned.png)
+*A yellow band marks a letter the tool has not yet learned from the book, and the line's label
+names it (here Ἐ). The tool cannot judge that letter, so check it by eye.*
+
+The scans are from a book that is out of copyright: Hermann Bonitz died in 1888. The type was
+learned from 44 other columns of the same book.
+
+To use the page, you:
+
+1. Open the file in a browser. It is one file, with the pictures inside, so you can send it by
+   email.
+2. Read each line. Black means the text and page agree. Switch to "Show scan only" when a
+   mark puzzles you. A yellow band marks a letter the tool has not yet learned from the book;
+   check it by eye.
+3. Type a fix in the line's box where the text is wrong. Tick "read through" when you have
+   read a page to the end.
+4. Press "Save corrections". The page gives you a file, `corrections.jsonl`, to send back.
+
+The page does not mark the tool's own guesses, so that they do not steer your reading. Add
+`--show-flags` to `check` if you want them listed.
+
+It compares shapes and knows no language, so it cannot "correct" a misprint the way a reader
+or a language model will. It is meant to sit beside them.
+
+## How it works
 
 The tool learns the type from the scan: it cuts out every copy of each letter and averages them
-into one picture. It then sets each line of the transcription in those letters, in the same
-places, and prints the scan in blue with the transcription in red on top. Where the two agree
-they make dark purple, or black where the ink is heavy. Red or blue standing alone is a
-difference.
+into one picture. It then sets each line of the text in those letters, in the same places, and
+prints the scan in blue with the text in red on top. Where the two agree they make dark purple,
+or black where the ink is heavy. Red or blue standing alone is a difference.
 
 ![A line with one wrong letter: the e of "est" shows blue and red](docs/example.png)
 
 It also checks every letter itself, and lists the places where the ink fits another letter
-better than the one the transcription has.
+better than the one the text has.
 
-It compares shapes and knows no language, so it cannot "correct" a misprint the way a reader
-or a language model will. It is meant to sit beside them.
+## How well does it work?
+
+**A person read a page with it.** One page of Wallace's book (83 lines, from a 1992 scan): a
+person read every line through the overlay and corrected 5 errors in the OCR text. The tool had
+flagged 4 of the 5. The one it missed was a `?` the tool had never seen in this book's type; the
+yellow "not learned yet" band marked that letter instead. On the 78 lines that were right, the
+tool raised 32 flags.
+
+**Planted errors.** The tool was also tested by putting one error at a time into lines
+known to be right, on pages it had not learned from, and counting how many it flagged. The
+text was raw OCR from a stock Kraken model, nothing checked by hand, and the type was learned
+from five other page sides of each book. Two more page sides were tested.
+
+| book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | m for in or n for ri | in for m or ri for n | flags on lines with no planted error |
+|---|---|---|---|---|---|---|---|---|
+| Wallace (1992) | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 68 of 68 | 78 of 78 | 38 in 83 lines |
+| Cherniss, English with Greek | 79 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 53 of 53 | 75 of 75 | 196 in 85 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 55 of 55 | 78 of 78 | 14 in 80 lines |
+
+Some flags on raw OCR mark real misreadings. In Cherniss, most are Greek that Kraken read as
+Latin letters. It missed 3 of the 5 wrong digits and 2 of the 78 dropped letters in Riezler's test.
+"How well it works", further down, has more books and the details.
 
 ## On a real page
 
@@ -244,10 +306,13 @@ no planted error:
 
 | book | wrong letter | stop for comma | dropped letter | added letter | wrong digit | false flags |
 |---|---|---|---|---|---|---|
-| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 46 in 83 lines |
-| Cherniss, English with Greek | 78 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
-| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 16 in 80 lines |
+| Wallace (1992), black-and-white scan | 79 of 79 | 62 of 62 | 81 of 81 | 81 of 81 | 12 of 12 | 38 in 83 lines |
+| Cherniss, English with Greek | 79 of 81 | 60 of 60 | 83 of 83 | 83 of 83 | 38 of 38 | 196 in 85 lines |
+| Riezler (1940) | 78 of 78 | 58 of 58 | 76 of 78 | 78 of 78 | 2 of 5 | 14 in 80 lines |
 | Bonitz | 111 of 111 | 223 of 237 | 214 of 231 | 246 of 246 | 222 of 222 | 104 in 250 lines |
+
+The three English rows were measured again on 19 December, for the section "How well does it work?"
+above, which gives the same figures.
 
 The English "false" flags are on raw OCR, so some mark real misreadings: in Cherniss, Greek
 that Kraken read as Latin letters. Before this version, Wallace had 60 false flags, Cherniss
