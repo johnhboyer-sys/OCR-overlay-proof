@@ -11,20 +11,21 @@ straight to the red and blue.
 
 It makes one web page that you open in a browser. No programming is needed to read it.
 
-![The review page: line 10 has a red and blue box where the text has u for n](docs/review-overlay.png)
-*The review page. Line 10 is wrong: the text has "priucipium" where the book has "principium".
-Look at the letter after "pri": the red u stands on the blue n.*
+![The review page: line 41 has red and blue marks at the raised a and at the last letter](docs/review-overlay.png)
+*The review page, on a page of Bonitz's* Index Aristotelicus *(1870). The text is what a Kraken
+model read. On line 41 the model wrote a plain a in "984a11", where the book prints a raised a
+(red and blue), and it left the accent off the last letter, which shows blue.*
 
-![The same page with "Show scan only" on, and line 10 corrected in its box](docs/review-scan-only.png)
+![The same page with "Show scan only" on, and line 41 corrected in its box](docs/review-scan-only.png)
 *"Show scan only" switches every line to the plain scan, so you can see what the book really
 says. To fix a line, click its box and type. The top of the page counts your changes.*
 
-![Two lines with a yellow band over a digit the tool has not learned](docs/review-not-learned.png)
+![A line with a yellow band over the capital Ἐ](docs/review-not-learned.png)
 *A yellow band marks a letter the tool has not yet learned from the book, and the line's label
-names it. The tool cannot judge that letter, so check it by eye.*
+names it (here Ἐ). The tool cannot judge that letter, so check it by eye.*
 
-These pictures come from the made-up book that `overlay-proof demo` makes, so they show no one's
-book.
+The scans are from a book that is out of copyright: Hermann Bonitz died in 1888. The type was
+learned from 44 other columns of the same book.
 
 To use the page, you:
 
