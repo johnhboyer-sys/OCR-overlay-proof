@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to use Overlay</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<meta name="description" content="Step by step: from scans of a book to a review page you can correct and share. No programming needed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #fafaf7;
+    --white: #fff;
+    --ink: #000;
+    --text: #2a2a2a;
+    --quiet: #666;
+    --red: #d01010;
+    --blue: #1a5ae0;
+    --band: #ffed8c;
+    --rule: #e4e4e4;
+    --measure: 40rem;
+    --wide: 60rem;
+    --bleed: 60rem;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--paper); color: var(--text); }
+  body { margin: 0; font: 1.1875rem/1.6 "Gentium Book Plus", "Gentium Plus", Georgia, serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-underline-offset: .15em; }
+  a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+  img { display: block; max-width: 100%; height: auto; }
+
+  .wrap { max-width: var(--wide); margin: 0 auto; padding: 0 1.25rem; }
+  .wrap > p, .wrap > ul, .wrap > h2, .wrap > h3 { max-width: var(--measure); }
+  .bleed { max-width: var(--bleed); margin: 0 auto; padding: 0 1.25rem; }
+
+  header .wrap { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; }
+  .name { color: var(--ink); font-weight: 700; text-decoration: none; }
+  .wm { position: relative; display: inline-block; white-space: nowrap; font-size: 2.5rem; line-height: 1; font-weight: 700; letter-spacing: -.01em; }
+  .wm > span { display: block; } .wm > .p { color: var(--blue); } .wm > .t { position: absolute; inset: 0; color: var(--red); mix-blend-mode: multiply; }
+  .wm .off { display: inline-block; transform-origin: 50% 70%; } .wm .err0 { position: relative; }
+  .wm .err { position: relative; color: transparent; } .wm .err b { position: absolute; left: 0; color: var(--red); font-weight: inherit; }
+  header nav a { margin-left: 1.25rem; }
+  @media (max-width: 480px) { header nav a { margin-left: .7rem; font-size: 1rem; } header .wm { font-size: 2rem; } }
+
+  /* The headline is set twice, as the tool draws a line: the page in blue, the text in red,
+     multiplied together.  Where they agree the letters go dark; the one wrong letter does not. */
+  .proof { position: relative; margin: 4rem 0 1.5rem; font-size: clamp(2.5rem, 7.5vw, 4.75rem); line-height: 1.05; font-weight: 400; letter-spacing: -.01em; max-width: none; }
+  .proof .layer { display: block; }
+  .proof .page { color: var(--blue); }
+  .proof .text { position: absolute; inset: 0; color: var(--red); mix-blend-mode: multiply; }
+  .proof .err { position: relative; color: transparent; }
+  .proof .err b { position: absolute; left: 0; color: var(--red); font-weight: 400; }   /* no top: it keeps the baseline */
+  .tagline { font-size: clamp(1.5rem, 3.2vw, 2rem); line-height: 1.2; margin: 0 0 2rem; color: var(--ink); }
+  .limits { padding-left: 1.2rem; } .limits li { margin: 0 0 .9rem; }
+  .lede { font-size: 1.3125rem; margin: 0 0 1rem; }
+  .lede:last-of-type { margin-bottom: 2.5rem; }
+  .bleed + .wrap > .lede:first-child { margin-top: 2.5rem; }
+
+  /* A line of a real page, with the review page's own switch. */
+  .specimen { margin: 0 0 1rem; }
+  .specimen .pic { background: var(--white); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); cursor: pointer; overflow-x: auto; }
+  .specimen .inner { position: relative; width: max(100%, 52rem); }      /* on a phone the line scrolls rather than shrinking past reading */
+  .specimen .pic img { width: 100%; }
+  .specimen .pic img.scan { position: absolute; inset: 0; opacity: 0; transition: opacity .15s; }
+  @media (prefers-reduced-motion: reduce) { .specimen .pic img.scan { transition: none; } }
+  .specimen.scan-only .pic img.scan { opacity: 1; }
+  .specimen .said { display: none; margin: .6rem 1.25rem 0; font-size: 1.25rem; line-height: 1.4; }
+  .specimen.scan-only .said { display: block; }
+  .said .lab { font-size: .8rem; color: #555; margin-right: .4rem; } .said .x { color: var(--red); }
+  .switch { display: inline-flex; border: 1px solid var(--blue); border-radius: 3px; margin-top: .75rem; }
+  .switch button { font: inherit; font-size: 1rem; min-height: 2.75rem; padding: .3rem .9rem; border: 0; background: var(--white); color: var(--blue); cursor: pointer; }
+  .switch button:first-child { border-radius: 2px 0 0 2px; } .switch button:last-child { border-radius: 0 2px 2px 0; }
+  .switch button:focus-visible, .stepnav button:focus-visible, .tabs [role=tab]:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; position: relative; }
+  html:not(.js) .switch { display: none; }
+  .specimen.short .inner { width: min(100%, 30rem); }
+  .stepnav[hidden] { display: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .switch button[aria-pressed="true"] { background: var(--blue); color: var(--white); }
+  .specimen figcaption { font-size: 1rem; color: var(--quiet); margin-top: .5rem; max-width: var(--measure); }
+  .specimen .row { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline; }
+  .hero .pic { border: 1px solid var(--rule); }
+
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: 2.5rem 0 0; }
+  .button { display: inline-block; padding: .55rem 1.1rem; border-radius: 3px; background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 700; }
+  .button:hover { background: var(--blue); }
+
+  h2 { color: var(--ink); font-size: 1.75rem; line-height: 1.2; font-weight: 700; margin: 5rem 0 1rem; }
+  h3 { color: var(--ink); font-size: 1.1875rem; margin: 0 0 .25rem; }
+  p { margin: 0 0 1rem; }
+
+  .key { list-style: none; padding: 0; margin: 1.5rem 0 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem 2rem; max-width: none !important; }
+  .key li { display: grid; grid-template-columns: 2.25rem 1fr; gap: .5rem; align-items: baseline; }
+  .shots { grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 1.5rem 1.75rem; }
+  .shots li { display: block; } .shots img { height: 72px; width: auto; border: 1px solid var(--rule); background: #fff; }
+  .shots p { margin: .5rem 0 0; }
+  .steps { padding-left: 1.5rem; max-width: var(--measure); } .steps > li { margin: 0 0 2.25rem; padding-left: .25rem; }
+  .steps li::marker { font-weight: 700; font-size: 1.2rem; } .steps h3 { margin: 0 0 .35rem; font-size: 1.2rem; }
+  .steps img { width: 100%; height: auto; border: 1px solid var(--rule); background: #fff; margin: .5rem 0 0; }
+  .steps img.sheet { max-width: 40rem; } .steps .said { display: block; margin: .4rem 0 0; font-size: 1.15rem; }
+  .js .steps > li { display: none; } .js .steps > li.on { display: list-item; }
+  .stepnav { display: flex; align-items: center; gap: .75rem; margin: 0 0 1.25rem; }
+  .stepnav button { font: inherit; min-height: 2.75rem; min-width: 2.75rem; border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 4px; padding: .25rem .7rem; cursor: pointer; }
+  .stepnav button:disabled { opacity: .35; cursor: default; }
+  .stepnav .dots button { min-width: 2.2rem; } .stepnav .dots { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .stepnav .dots button[aria-current="step"] { background: var(--blue); color: #fff; }
+  .tokens { border-left: 3px solid var(--red); padding-left: .75rem; }
+  .key .mark { font-size: 1.75rem; line-height: 1; text-align: center; }
+  .key .black { color: var(--ink); }
+  .key .red { color: var(--red); }
+  .key .blue { color: var(--blue); }
+  .key .yellow { background: var(--band); color: var(--ink); }
+
+  /* The books: one tab each; without script every book shows, one under another. */
+  .tabs { display: flex; flex-wrap: wrap; gap: 0 1.5rem; border-bottom: 1px solid var(--rule); margin: 1.5rem 0 1.5rem; }
+  .tabs[hidden] { display: none; }
+  .tabs button { font: inherit; background: none; border: 0; border-bottom: 3px solid transparent; padding: .4rem 0; margin-bottom: -1px; color: var(--quiet); cursor: pointer; text-align: left; }
+  .tabs button small { display: block; font-size: .875rem; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .js .book[hidden] { display: none; }
+  .book { margin-bottom: 2rem; }
+  .book > p { max-width: var(--measure); }
+  .book .specimen { margin: 1.25rem 0 1.25rem; }
+
+  .ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 2rem; margin-top: 1.5rem; }
+  .ways > div { border-top: 1px solid var(--ink); padding-top: .75rem; }
+  .needs { padding-left: 1.2rem; } .needs li { margin: .4rem 0; } .needs ul { padding-left: 1.2rem; }
+  .why h3 { margin: 0 0 .35rem; font-size: 1.2rem; } .why p { margin: 0; }
+  pre { font: .875rem/1.5 ui-monospace, Menlo, Consolas, monospace; background: var(--white); border: 1px solid var(--rule); padding: .75rem 1rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+
+  figure.shot { margin: 1.5rem 0 0; }
+  figure.shot img { border: 1px solid var(--rule); background: var(--white); }
+  figure.shot figcaption { font-size: 1rem; color: var(--quiet); margin-top: .5rem; }
+
+  table { border-collapse: collapse; width: 100%; max-width: var(--measure); font-size: 1rem; margin: 1rem 0 1.5rem; }
+  th, td { text-align: left; padding: .4rem .75rem .4rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { color: var(--ink); }
+  td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  footer { margin-top: 6rem; padding-bottom: 3rem; font-size: 1rem; color: var(--quiet); }
+  footer .wrap > p { border-top: 1px solid var(--rule); padding-top: 1.25rem; max-width: none; }
+</style>
+<style>
+  .guide h2 { margin-top: 2.5rem; }
+  .gh { font-size: clamp(2rem, 5vw, 3rem); margin: 2rem 0 1rem; }
+  .shot { margin: 1rem 0 1.5rem; } .shot img { width: 100%; height: auto; border: 1px solid var(--rule); }
+  .needs { padding-left: 1.2rem; } .needs li { margin: .4rem 0; }
+  .r { color: var(--red); } .b { color: var(--blue); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="name" href="./" aria-label="Overlay"><span class="wm" aria-hidden="true"><span class="p"><span class="off">O</span><span class="off">v</span><span class="err0">e</span><span class="off" style="transform:scale(1.06)">r</span><span class="off">l</span><span class="off">a</span><span class="off" style="transform:scale(1.035)">y</span></span><span class="t"><span class="off" style="transform:scale(1.045)">O</span><span class="off" style="transform:translate(-.018em,.012em)">v</span><span class="err">e<b>a</b></span><span class="off">r</span><span class="off" style="transform:translate(.014em,-.008em)">l</span><span class="off">a</span><span class="off">y</span></span></span></a>
+    <nav><a href="./#books">Examples</a><a href="guide.html" aria-current="page">Guide</a><a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">GitHub</a></nav>
+  </div>
+</header>
+<main class="wrap guide">
+  <h1 class="gh">How to use Overlay</h1>
+  <p class="lede">This guide takes you from scans of a book to a page where you can see the OCR's
+  errors and correct them. You need no programming and nothing installed: it all runs in your
+  browser, on Google's free Colab service.</p>
+
+  <h2>Before you start</h2>
+  <ul class="needs">
+    <li><b>A Google account,</b> to run Colab.</li>
+    <li><b>Scans of one printed book,</b> one page per image (PNG, JPEG or TIFF), about 300 dpi.
+    At least five pages: the tool learns the book's font from them.</li>
+  </ul>
+  <p>The notebook reads the scans with <a href="https://kraken.re">Kraken</a> for you. If you
+  already have an OCR transcription with positions (ALTO or PAGE XML), see
+  <a href="./#need">What you need</a> on the main page; this guide covers starting from scans.</p>
+
+  <h2>1. Open the notebook</h2>
+  <p>Open <a href="https://colab.research.google.com/github/johnhboyer-sys/OCR-overlay-proof/blob/main/notebooks/try-overlay-proof.ipynb">the Overlay notebook in Colab</a> and sign in with your Google account
+  (top right). You will see this:</p>
+  <figure class="shot"><img src="img/guide-colab.png" width="1200" height="800" alt="The Overlay notebook open in Google Colab, with the Run all button in the toolbar"></figure>
+
+  <h2>2. Ask for a GPU (optional, faster)</h2>
+  <p>In the menu, choose <b>Runtime → Change runtime type</b>, pick <b>T4 GPU</b>, and save.
+  Without it the notebook still works; reading the scans just takes longer.</p>
+
+  <h2>3. Run it</h2>
+  <p>Choose <b>Runtime → Run all</b>, or press <b>Run all</b> in the toolbar. Colab warns that
+  the notebook was not written by Google; choose <b>Run anyway</b>.</p>
+  <p>The notebook first sets itself up and runs a short demo on a made-up book; Colab may
+  download that demo page, which you can ignore. Then it stops at a <b>Choose files</b> button
+  under Part 2. Click it and select your scans.</p>
+
+  <h2>4. Wait</h2>
+  <p>Kraken reads each page, then the tool learns the font and builds the review page. Expect a
+  few minutes for a handful of pages, longer without a GPU. When it is done, Colab downloads a
+  second file called <code>index.html</code>. That is your review page.</p>
+
+  <h2>5. Open the review page</h2>
+  <p>Double-click <code>index.html</code>. It opens in your browser. Each line of the book shows
+  the scan in blue with the transcription in red on top, and the transcription in a box below.</p>
+  <figure class="shot"><img src="img/guide-line.png" width="1100" height="282" alt="A line on the review page: black letters with one red χ, and the transcription in a box below"></figure>
+  <p>Where the two agree, the letters are black. Look for color:</p>
+  <ul class="needs">
+    <li><b class="r">Red:</b> in the transcription, not in the scan. Here the OCR typed χ.</li>
+    <li><b class="b">Blue:</b> in the scan, not in the transcription.</li>
+    <li>Thin colored edges round black letters are normal. Look for whole strokes or letters in
+    color.</li>
+  </ul>
+
+  <h2>6. Check the scan when unsure</h2>
+  <p>Press <b>Show scan only</b> at the top to see the plain scan of every line, or click a
+  line's picture to switch that line alone. Press <b>Show overlay</b> to switch back.</p>
+  <figure class="shot"><img src="img/guide-scan.png" width="1100" height="282" alt="The same line with Show scan only on: the scan prints πγ"></figure>
+  <p>The scan shows πγ, so the transcription's χ is wrong.</p>
+
+  <h2>7. Correct the line</h2>
+  <p>Click the box under the line and type the fix. The box turns yellow to show you changed
+  it, and the top of the page counts your changes. When you have read every line of a page, tick
+  <b>read through</b> beside its name, even if nothing needed fixing.</p>
+  <figure class="shot"><img src="img/guide-fixed.png" width="1100" height="282" alt="The line corrected to πγ in its box, the box yellow, read through ticked, and 1 line changed at the top"></figure>
+  <p>Your work is kept in this browser as you go, so you can close the page and come back.</p>
+
+  <h2>8. A yellow band: check by eye</h2>
+  <p>A yellow band marks a letter the tool has not learned yet, usually a rare capital or sign.
+  It cannot judge that letter, so compare it with the scan yourself. The line's label names
+  the letter.</p>
+  <figure class="shot"><img src="img/guide-yellow.png" width="1100" height="282" alt="A line labelled not learned yet: Ἦ, with a yellow band over the capital"></figure>
+
+  <h2>9. Save your corrections</h2>
+  <p>Press <b>Save corrections</b>. Your browser downloads <code>corrections.jsonl</code>, a small
+  file listing every line you changed, with its corrected transcription. Keep it, or send it to
+  whoever gave you the page.</p>
+
+  <h2>10. Share the page</h2>
+  <p>To have someone else proofread, send them <code>index.html</code>. It is one file with the
+  pictures inside. They need no Colab, no program and no transcription files: they open it in a
+  browser and follow steps 5 to 9, then send you their <code>corrections.jsonl</code>.</p>
+
+  <h2>If something looks wrong</h2>
+  <ul class="needs">
+    <li><b>Whole lines in red and blue:</b> the line is in type the tool did not learn, such as
+    italic or a heading. Read those lines by eye, or give it more pages with that type.</li>
+    <li><b>Many yellow bands:</b> the pages it learned from were too few. Run it again with more
+    pages.</li>
+    <li><b>A misreading that comes out black:</b> if the OCR made the same mistake on every page,
+    the tool learned it as right. See <a href="./#limits">Known limitations</a>.</li>
+    <li><b>Colab stops or disconnects:</b> run it again with fewer pages at a time.</li>
+  </ul>
+</main>
+
+</body>
+</html>
