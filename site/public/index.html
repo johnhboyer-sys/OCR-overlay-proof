@@ -96,6 +96,9 @@
   .hero .said { margin-top: .6rem; }
 
   .actions { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; align-items: center; margin: 2.5rem 0 0; }
+  .copy { position: relative; } .copy pre { padding-right: 5.5rem; } .copy.big { max-width: var(--measure); margin-bottom: 2.5rem; } .copy.big pre { font-size: 1rem; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
+  .copy button { position: absolute; top: .5rem; right: .5rem; font: inherit; font-size: .9rem; padding: .3rem .7rem; border: 1px solid var(--ink); border-radius: 3px; background: var(--ink); color: var(--paper); cursor: pointer; min-height: 2.25rem; }
+  html:not(.js) .copy button { display: none; }
   .dl { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0 0 1.25rem; }
   .button.big { font-size: 1.25rem; padding: .8rem 1.4rem; }
   .button.alt { background: var(--blue); }
@@ -486,6 +489,9 @@
     </div>
     <p>Free, MIT license. The <a href="https://github.com/johnhboyer-sys/OCR-overlay-proof">code is on GitHub</a>.
     New to this? The <a href="guide.html">guide</a> walks you through Colab step by step.</p>
+    <p class="agent-lab">Or hand it to a coding agent. Open Claude Code or Codex in a folder of scans and paste:</p>
+    <div class="copy big"><pre id="agent-prompt">Use https://github.com/johnhboyer-sys/OCR-overlay-proof to proofread the scans in this folder. Follow its AGENTS.md.</pre>
+    <button type="button" data-copy="agent-prompt">Copy</button></div>
     <div class="ways">
       <div>
         <h3>In your browser</h3>
@@ -495,8 +501,7 @@
       </div>
       <div>
         <h3>With a coding agent</h3>
-        <p>Open Claude Code or Codex in a folder of scans and paste:</p>
-        <pre>Use https://github.com/johnhboyer-sys/OCR-overlay-proof to proofread the scans in this folder. Follow its AGENTS.md.</pre>
+        <p>Open Claude Code or Codex in a folder of scans and paste the prompt above.</p>
         <p class="tokens"><b>Save tokens.</b> The agent runs the check as ordinary code and reads back only the
         flagged lines, instead of paying a model to compare every line with the scan.</p>
       </div>
@@ -614,6 +619,14 @@
     });
     pick(all[0]);
   }
+for (const b of document.querySelectorAll('[data-copy]')) {
+  b.addEventListener('click', async () => {
+    const text = document.getElementById(b.dataset.copy).textContent;
+    try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; }
+    catch (e) { getSelection().selectAllChildren(document.getElementById(b.dataset.copy)); b.textContent = 'Selected'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 2000);
+  });
+}
 </script>
 </body>
 </html>
