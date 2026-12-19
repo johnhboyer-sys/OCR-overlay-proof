@@ -159,14 +159,14 @@
 <main class="wrap guide">
   <h1 class="gh">How to use Overlay</h1>
   <p class="lede">This guide takes you from scans of a book to a page where you can see the OCR's
-  errors and correct them. You need no programming and nothing installed: it all runs in your
+  errors and correct them. You need no programming and nothing installed: it all runs from your
   browser, on Google's free Colab service.</p>
 
   <h2>Before you start</h2>
   <ul class="needs">
     <li><b>A Google account,</b> to run Colab.</li>
     <li><b>Scans of one printed book,</b> one page per image (PNG, JPEG or TIFF), about 300 dpi.
-    At least five pages: the tool learns the book's font from them.</li>
+    About five pages or more: the tool learns the book's font from them.</li>
   </ul>
   <p>The notebook reads the scans with <a href="https://kraken.re">Kraken</a> for you. If you
   already have an OCR transcription with positions (ALTO or PAGE XML), see
@@ -199,7 +199,7 @@
   <figure class="shot"><img src="img/guide-line.png" width="1100" height="282" alt="A line on the review page: black letters with one red χ, and the transcription in a box below"></figure>
   <p>Where the two agree, the letters are black. Look for color:</p>
   <ul class="needs">
-    <li><b class="r">Red:</b> in the transcription, not in the scan. Here the OCR typed χ.</li>
+    <li><b class="r">Red:</b> in the transcription, not in the scan. Here the transcription has χ.</li>
     <li><b class="b">Blue:</b> in the scan, not in the transcription.</li>
     <li>Thin colored edges round black letters are normal. Look for whole strokes or letters in
     color.</li>
@@ -226,7 +226,7 @@
 
   <h2>9. Save your corrections</h2>
   <p>Press <b>Save corrections</b>. Your browser downloads <code>corrections.jsonl</code>, a small
-  file listing every line you changed, with its corrected transcription. Keep it, or send it to
+  file listing every line you changed, and every line of the pages you ticked as read through. Keep it, or send it to
   whoever gave you the page.</p>
 
   <h2>10. Share the page</h2>
