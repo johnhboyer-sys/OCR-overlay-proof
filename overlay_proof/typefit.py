@@ -964,20 +964,20 @@ def score(l: dict, ty: Type) -> dict:
     return {'margin': margin, 'free': free, 'alien': alien, 'held': held, 'other': other, 'loose': loose, 'dot': dots(l, ty), 'tight': tight(l, ty)}
 
 
-def parts(T: np.ndarray, gap: int = 2) -> list[list[np.ndarray]]:
-    """Each sort's picture, and every run of the parts that `gap` blank columns or more hold apart.
-    A sort learned from few copies can keep a stroke of the letter that stood beside it: as a
-    look-alike it is tried without that too, or a wrong letter would beat a spoilt picture of the right one."""
+def parts(T: np.ndarray, faint: float = .2) -> list[list[np.ndarray]]:
+    """Each sort's picture, and every run of the parts that columns with no more than `faint` ink hold
+    apart.  A sort learned from few copies can keep a grey stroke of the letters that stood beside it:
+    as a look-alike it is tried without that too, or a wrong letter would beat a spoilt picture of the right one."""
     out = []
     for t in T:
-        on = np.flatnonzero(t.max(0) > .03)
-        cut = np.split(on, np.flatnonzero(np.diff(on) > gap) + 1) if len(on) else []
+        on = np.flatnonzero(t.max(0) > faint)
+        cut = np.split(on, np.flatnonzero(np.diff(on) > 1) + 1) if len(on) else []
         runs = [t]
         for a in range(len(cut)):
             for b in range(a, len(cut)):
                 if b - a + 1 < len(cut):
-                    p = np.zeros_like(t)
-                    p[:, cut[a][0]:cut[b][-1] + 1] = t[:, cut[a][0]:cut[b][-1] + 1]
+                    p, x, y = np.zeros_like(t), max(0, cut[a][0] - 1), cut[b][-1] + 2
+                    p[:, x:y] = t[:, x:y]
                     if (p ** 2).sum() > .2 * (t ** 2).sum():
                         runs.append(p)
         out.append(runs)

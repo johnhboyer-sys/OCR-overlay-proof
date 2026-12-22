@@ -95,9 +95,10 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
     return out
 
 
+# Set on made-up books kept apart from those that measure the rule: docs/remake-rule.md
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
-BEATS, SHARE = 0., 0.
-BLANK = .7              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
+BEATS, SHARE = 2., .3   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
+BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
 
 
 def _listed(c: str) -> bool:

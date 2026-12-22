@@ -191,6 +191,12 @@ counts only where the line still reads as it did on the page. Use pages the type
 from, and the corrections of someone who read without `--show-flags`. Unlike `measure`, which
 plants made-up errors, this scores the OCR's real ones.
 
+`check --json` also says of each line whether it may be printed again from the learned type in
+place of its scan (`by_line`: `remake`, yes or no, and `why`). It says yes only when nothing
+speaks against the text, and it needs a second OCR's reading of the same pages: `--second FILE`
+for one scan, or `--second FOLDER` of NAME.xml, NAME.jsonl or NAME.txt. The rule, and how often
+it was wrong on made-up books, is in [docs/remake-rule.md](docs/remake-rule.md).
+
 `overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
 
 ## Check a transcription you already have
