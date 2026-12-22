@@ -984,6 +984,37 @@ def parts(T: np.ndarray, faint: float = .2) -> list[list[np.ndarray]]:
     return out
 
 
+def _pieces(sort: str) -> int:
+    """How many pieces the form is made of: an i has two, an ü three; in a plain type an fi is not joined."""
+    c = sort.rstrip(STYLES + RAISED)
+    if c in LIGATURES:
+        return len(c) + c.count('i')
+    d = unicodedata.normalize('NFD', c)
+    n = 2 if d[0] in 'ij!?:;"“”' else 1
+    return n + sum({'\u0308': 2, '\u0327': 0}.get(m, 1) for m in d[1:])
+
+
+def spoilt(t: np.ndarray, sort: str, faint: float = .15, least: float = .02) -> str:
+    """What is wrong with a sort's picture, for a count of copies does not show it: 'jumbled' where it
+    falls into three pieces more than the form has, 'beside' where a piece of another letter stands
+    beside it, '' where nothing is.  A hairline too thin to show makes a piece or two more, one over the other."""
+    whole = least * float((t ** 2).sum())
+    cols = np.flatnonzero(t.max(0) > faint)
+    runs = [c for c in np.split(cols, np.flatnonzero(np.diff(cols) > 1) + 1) if (t[:, c] ** 2).sum() > whole] if len(cols) else []
+    on = np.pad(t > faint, 1)
+    lab = np.where(on, np.arange(on.size).reshape(on.shape), 0)
+    while True:                                          # each piece takes the highest number in it
+        m = np.maximum.reduce([np.roll(lab, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]) * on
+        if (m == lab).all():
+            break
+        lab = m
+    n = int((np.bincount(lab[1:-1, 1:-1].ravel(), (t ** 2).ravel())[1:] > whole).sum())
+    if n >= _pieces(sort) + 3:
+        return 'jumbled'
+    wide = len(sort.rstrip(STYLES + RAISED)) if sort.startswith(LIGATURES) else 2 if sort[0] in '"“”' else 1
+    return 'beside' if len(runs) > wide else ''
+
+
 def _bears(res: np.ndarray, sorts: list[np.ndarray], at: list[int], d: int, seen: dict, reach: int = 4,
            closer: int = W) -> float:
     """How much of the ink `res` these `sorts` account for, set side by side, each within `reach`
@@ -1058,14 +1089,14 @@ def contest(l: dict, ty: Type, i: int, j: int, other: list[str], res: np.ndarray
 def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[float, str]:
     """The mark that the ink the line's letters leave (`res`) looks most like, and how much of that
     mark's ink is there: 1 is a whole mark that the text leaves out, 0 is clean paper."""
-    ks = [ty.idx[c] for c in marks]
+    S = [(p, c) for c in marks for p in parts(ty.T[[ty.idx[c]]])[0]]
     lo, hi = max(HALF, int(l['xi'].min()) - HALF), min(res.shape[1] - HALF - 1, int(l['xi'].max()) + HALF)
-    if not ks or hi < lo:
+    if not S or hi < lo:
         return 0., ''
-    S = ty.T[ks]
+    marks, S = [c for _, c in S], np.stack([p for p, _ in S])
     wide = np.flatnonzero(S.max((0, 1)) > .02)
     a, b = int(wide[0]), int(wide[-1]) + 1
-    S = S[:, :, a:b].reshape(len(ks), -1)
+    S = S[:, :, a:b].reshape(len(marks), -1)
     whole, best = np.maximum((S ** 2).sum(1), 1e-6), (0., '')
     for d in range(-2, 3):
         ink = np.lib.stride_tricks.sliding_window_view(res[EDGE + d:EDGE + d + H], b - a, axis=1)[:, lo - HALF + a:hi - HALF + a + 1]

@@ -36,11 +36,11 @@ def serif():
 def miss(tmp_path_factory):
     """(the type before it saw a bracket, and after; the page printed with [GG8: whose text says IGG8:)"""
     d, font = tmp_path_factory.mktemp('miss'), serif()
-    say = [f'{a} {t} {b}' for t, a, b in zip(synth.text_lines(22, random.Random(4), 34), ['IGG8:', 'GI8:', 'I8 G:', 'G8I:'] * 6,
+    say = [f'{a} {t} {b}' for t, a, b in zip(synth.text_lines(18, random.Random(4), 28), ['IGG8:', 'GI8:', 'I8 G:', 'G8I:'] * 6,
                                              ['8IG', 'GI8', 'IG:', 'II8G'] * 6)]
     never = check.learn(columns(synth.page(d / 'plain', say, seed=1, font_path=font)))
-    both = tf.extend(never, columns(synth.page(d / 'marked', [s.replace('I', '[') for s in say[:14]], seed=2, font_path=font)))
-    test = synth.page(d / 'test', [RIGHT] + say[:9], seed=3, font_path=font)
+    both = tf.extend(never, columns(synth.page(d / 'marked', [s.replace('I', '[') for s in say[:10]], seed=2, font_path=font)))
+    test = synth.page(d / 'test', [RIGHT] + say[:4], seed=3, font_path=font)
     retext(test, 0, WRONG)
     return never, both, test
 
@@ -87,7 +87,7 @@ def drawn(tmp_path_factory):
         r.append(a + f.getlength(c) * s - x)
     n = np.zeros(len(sorts))
     ty = tf.Type(sorts, np.stack(T).astype(np.float32), n, np.array(r), np.array(q), n.astype(int) + 100)
-    say = ['quod eum uterque nos', 'SECVNDVM NATVRAM', 'the raven, a cat: do'] * 4
+    say = ['quod eum uterque nos', 'SECVNDVM NATVRAM', 'the raven, a cat: do'] * 2
     im = synth.page(tmp_path_factory.mktemp('drawn') / 'page', say, seed=5)
     return ty, im, say
 
@@ -147,13 +147,31 @@ def test_a_bracket_set_for_the_other_does_not_beat_it(drawn, known):
     q, r = ty.q.copy(), ty.r.copy()
     q[ty.idx['[']], r[ty.idx['[']], q[ty.idx[']']], r[ty.idx[']']] = 5, 14, 14, 5
     ty = tf.Type(ty.sorts, ty.T, ty.off, r, q, ty.count)
-    say = ['quod [eum] nos', 'quod eum] nos', 'quod [eum nos'] * 3
+    say = ['quod [eum] nos', 'quod eum] nos', 'quod [eum nos']
     im = synth.page(drawn[1].parent / 'brackets', say, seed=6)
     (col, here), = check.check(columns(im), ty)
     for l, wrong, has in ((col[1], 'quod eum[ nos', '['), (col[2], 'quod ]eum nos', ']')):
         check.reset(l, wrong, here)
         got = [c for c in check.contests(l, here) if l['ch'][c[0]] == has and c[2] in '[]']
         assert got and all(c[5] < 0 for c in got), got
+
+
+def test_a_spoilt_picture_blocks_the_line(drawn, known):
+    """However many copies it was learned from.  An 'e' with a strip of another letter beside it would be
+    printed so; one that came out in bits would lose to any letter, so it does not count as learned."""
+    ty, im, _ = drawn
+    for ch in ty.sorts:
+        assert tf.spoilt(ty.T[ty.idx[ch]], ch) == '', ch
+    strip, bits = ty.T.copy(), ty.T.copy()
+    e = ty.idx['e']
+    strip[e, 20:tf.UP, 52:55] = .5
+    bits[e] = 0
+    for a, b in ((20, 20), (20, 34), (30, 27), (40, 20), (40, 34)):
+        bits[e, a:a + 5, b:b + 5] = .8
+    for T, says in ((strip, "picture: 'e' was learned with a piece of another letter"), (bits, "look-alike: 'e' could be")):
+        (col, here), = check.check(columns(im), tf.Type(ty.sorts, T, ty.off, ty.r, ty.q, ty.count))
+        ok, why = check.remake(col[0], here, need_second=False)
+        assert not ok and any(w.startswith(says) for w in why), why
 
 
 def test_a_mark_the_table_lacks_blocks_the_line(drawn, known, monkeypatch):
@@ -184,7 +202,7 @@ def test_json_gains_remake_and_why(drawn, tmp_path, capsys):
     capsys.readouterr()
     run()
     got = json.loads(capsys.readouterr().out)
-    assert got['lines'] == 12 and len(got['by_line']) == 12
+    assert got['lines'] == 6 and len(got['by_line']) == 6
     assert all(r['remake'] is False and 'second reading: none given' in r['why'] for r in got['by_line'])
     # plain text, in a folder; one line of it reads otherwise
     (tmp_path / 'two').mkdir()

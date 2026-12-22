@@ -1,4 +1,4 @@
-"""Measure `check.remake` with planted errors on made-up books.  It takes about 20 minutes on four cores.
+"""Measure `check.remake` with planted errors on made-up books.  It takes about 45 minutes on four cores.
 
     python tools/measure_remake.py --work DIR [--fonts DIR] [--jobs 4]
 
@@ -32,7 +32,7 @@ FACES = {'Liberation Serif': 'liberation/LiberationSerif-Regular.ttf', 'DejaVu S
          'FreeSerif': 'freefont/FreeSerif.ttf', 'FreeSerif Bold': 'freefont/FreeSerifBold.ttf'}
 WEAR = {'clean': 0, 'worn': 1, 'badly worn': 2}             # see `synth.page`
 SET = [('set', f, w, 100 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in list(FACES)[:3])]
-TEST = [('test', f, w, 300 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
+TEST = [('test', f, w, 400 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
 LEARN_PAGES, LEARN_LINES = 4, 38
 LONG_PAGES, SHORT_PAGES, TEST_LINES = 2, 4, 24          # half of each test page is plain text, half full of rare letters
 LONG, SHORT = 52, 26                    # letters a line: whole lines for the share remade, short ones for the errors,
@@ -77,6 +77,7 @@ def judge(l: dict, here: tf.Type) -> dict:
         r['seen'] = min((c[3] for c in C), default=0) if all(check._listed(c) for c in l['ch']) else 0
         r['close'] = [[''.join(l['ch'][i:j]), g, n, round(by, 2), round(share, 3)]
                       for i, j, g, n, by, share in C if n and (share < CLOSE[0] or by < CLOSE[1])]
+        r['spoilt'] = ''.join(dict.fromkeys(c for c in l['ch'] if check._spoilt(c, here)))
         r['blank'] = round(check.left_out(l, here)[0], 3)
     return r
 
@@ -144,7 +145,7 @@ def book(job, work: Path, fonts: Path) -> list[dict]:
 
 def safe(r: dict, off: int = 0) -> bool:
     """`check.remake` with need_second=False, from what `judge` kept; `off`, the number of a condition left out."""
-    return not r['flags'] and (off == 2 or r['seen'] >= check.ENOUGH) and (
+    return not r['flags'] and (off == 2 or r['seen'] >= check.ENOUGH) and not r['spoilt'] and (
         off == 3 or r['blank'] <= check.BLANK and all(by >= check.BEATS and share >= check.SHARE for *_, by, share in r['close']))
 
 
@@ -180,9 +181,9 @@ def report(R: list[dict]) -> str:
                  'other kinds': [r for r in wrong if r['kind'] in EXTRA]}
         kinds = {'asked for (KINDS and pairs)': kinds['KINDS'] + kinds['look-alike pairs'], **kinds}
         out.append('lines with a planted error still called safe, no second reading, or one that shares the error:')
-        for name, W in kinds.items():
-            k = sum(map(safe, W))
-            out.append(f'  {name:28} {k} of {len(W)}, upper bound {100 * bound(k, len(W)):.2f}%')
+        for name, L in kinds.items():
+            k = sum(map(safe, L))
+            out.append(f'  {name:28} {k} of {len(L)}, upper bound {100 * bound(k, len(L)):.2f}%')
         n = len(kinds['asked for (KINDS and pairs)'])
         W = kinds['asked for (KINDS and pairs)']
         book_ = lambda r: (r['face'], r['wear'], r['line'])
@@ -190,16 +191,20 @@ def report(R: list[dict]) -> str:
         for name, L in (('in lines safe before the error', [r for r in W if book_(r) in good]), ('that raise no flag', open_),
                         ('in clean books', [r for r in W if r['wear'] == 'clean'])):
             out.append(f'    of these, {name}: {sum(map(safe, L))} of {len(L)}, upper bound {100 * bound(sum(map(safe, L)), len(L)):.2f}%')
-        # the one contest between the letter planted and the letter printed, whatever else stops the line
-        lead = [(max((c[4] for c in r['close'] if c[1] == r['kind'].split('>')[0] and c[0] == r['kind'].split('>')[1]
-                      and c[3] >= check.BEATS), default=-9.), r) for r in open_ if '>' in r['kind']]
-        over = [(v, r) for v, r in lead if v >= check.SHARE]
-        out.append(f"    look-alike pairs that raise no flag: {len(lead)}; the wrong letter itself beats the printed one in at most "
-                   f"{len(over)}" + ''.join(f"; {r['kind']} {r['face']}, {r['wear']}, share {v:.2f}" for v, r in over))
+        # the one contest between the letter planted and the letter printed, whatever else stops the line;
+        # a letter that stands more than once in the text has several, and the wrong one is taken to be the worst
+        lead = []
+        for r in open_:
+            if '>' in r['kind']:
+                f, g = r['kind'].split('>')
+                lead.append((min([(c[4], c[3]) for c in r['close'] if c[1] == f and g in c[0]], default=(-9., 0)), r))
+        over = [(v, r) for (v, by), r in lead if v >= check.SHARE and by >= check.BEATS]
+        out.append(f'    look-alike pairs that raise no flag: {len(lead)}; the wrong letter itself beats the printed one in {len(over)}, '
+                   'and something else stops the line' + ''.join(f"; {r['kind']} {r['face']}, {r['wear']}, share {v:.2f}" for v, r in over))
         out.append(f'  with a second reading that has the print right: 0 of {n} by the rule, for it differs from the text')
         for k in check.KINDS + EXTRA:
-            W = [r for r in wrong if r['kind'] == k]
-            out.append(f'    {k:14} {sum(map(safe, W))} of {len(W)}; not flagged {sum(not r["flags"] for r in W)}')
+            L = [r for r in wrong if r['kind'] == k]
+            out.append(f'    {k:14} {sum(map(safe, L))} of {len(L)}; not flagged {sum(not r["flags"] for r in L)}')
         out.append(f"    pairs planted at least once: {len({r['kind'] for r in wrong if '>' in r['kind']})} of "
                    f'{sum(map(len, check.LOOKS.values()))}')
         out.append('share of lines with no error called safe (whole lines):')

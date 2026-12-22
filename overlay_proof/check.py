@@ -106,14 +106,21 @@ def _listed(c: str) -> bool:
     return all(x in LOOKS for x in (c if c in tf.LIGATURES else [c]))
 
 
+def _spoilt(c: str, ty: tf.Type) -> str:
+    kept = ty.__dict__.setdefault('kept', {}).setdefault('spoilt', {})
+    if c not in kept:
+        kept[c] = tf.spoilt(ty.T[ty.idx[c]], c) if c in ty.idx else ''
+    return kept[c]
+
+
 def contests(l: dict, ty: tf.Type) -> list[tuple]:
     """Every letter of the line against each of its look-alikes: (i, j, the look-alike, seen, by, share).
-    `seen` is how often the least seen sort of the two was learned from, 0 if one never was (a thin
-    styled sort counts as never, for the check sets it as its roman sort); `by` and `share` are as
+    `seen` is how often the least seen sort of the two was learned from, 0 if one never was, or came
+    out jumbled (a thin styled sort counts as never, for the check sets it as its roman sort); `by` and `share` are as
     `typefit.contest` gives them, None where `seen` is 0."""
     def seen(s):
         n = int(ty.seen[ty.sorts.index(s)]) if s in ty.sorts else 0
-        return n if s[-1] not in tf.STYLES + tf.RAISED or n >= tf.STYLED_MIN else 0
+        return 0 if n < tf.STYLED_MIN and s[-1] in tf.STYLES + tf.RAISED or n and _spoilt(s, ty) == 'jumbled' else n
     known, res, out, cut = {}, tf._own(l) - tf.render(l, ty.T), [], {}
     kept = ty.__dict__.setdefault('kept', {})
     for i, j, g, put in rivals(l, ty.sorts):
@@ -137,6 +144,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
       flag            the check has a flag on the line, `worn` aside
       look-alike      one of a letter's look-alikes (LOOKALIKES) was never learned, or too seldom, so
                       nothing shows that the ink is not that one
+      picture         the learned picture of a letter of the line has a piece of another letter in it
       margin          a letter does not beat a look-alike clearly enough on this line's ink, or ink
                       that no letter accounts for could be a mark the text leaves out
       second reading  another OCR's reading of the line (`second`) differs, or there is none;
@@ -153,6 +161,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
             close.setdefault(has, set()).add(g)
     why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in l['ch'] if not _listed(c))]
     why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
+    why += [f'picture: {c!r} was learned with a piece of another letter' for c in dict.fromkeys(l['ch']) if _spoilt(c, ty)]
     why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
     ink, mark = left_out(l, ty)
     if ink > BLANK:
