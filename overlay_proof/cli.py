@@ -82,6 +82,37 @@ def _columns(scans: list[Path], use: bool | None, scale: float | None, log, spli
     return cols
 
 
+def _second(path: Path, scans: list[Path], split: int, table: dict | None, ruled: dict | None) -> dict[tuple[str, str], str]:
+    """Another OCR's reading of each line, by (page, line id).  Its lines are matched to the scan's by
+    their text and order, as `align` matches a transcription, for another OCR cuts and numbers the
+    lines its own way.  The marks table is applied to both."""
+    if path.is_file() and len(scans) > 1:
+        raise SystemExit('--second is one file, but several scans were given: give a folder')
+    out, names = {}, _names(scans)
+    for s in scans:
+        f = path if path.is_file() else next((p for e in ('.xml', '.jsonl', '.txt')
+                                              if (p := path / f'{names[s]}{e}').exists()), None)
+        if f is None:
+            raise SystemExit(f'{s.name}: no second reading {names[s]}.xml, .jsonl or .txt in {path}')
+        if f.samefile(_lines_for(s)):
+            raise SystemExit(f'{f} is the reading being checked, not a second one')
+        L = _lines(s, split)
+        if f.suffix.lower() in ('.xml', '.jsonl'):
+            two = pages.read_lines(f)
+            two = pages.split_columns(s, two, split) if split == 2 else two
+            text = [l['text'] for _, l in align.order(two, split == 2)]
+        else:
+            text = [t for _, t in align.read_text(f)]
+        if table:
+            marks.rewrite(L, table)
+            text = [marks.apply(t, table) for t in text]
+        rulings.apply(L, names[s], ruled or {}, only_ruled=False)
+        got = align.align(L, [(n, t) for n, t in enumerate(text, 1) if t.strip()], split == 2)
+        dropped = {d['id'] for d in got['dropped']}
+        out.update({(names[s], r['id']): r['text'] for r in got['rows'] if r['id'] not in dropped})
+    return out
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog='overlay-proof', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -98,6 +129,8 @@ def main(argv=None) -> None:
         p.add_argument('--json', action='store_true', help='print the result as one JSON object')
         if name == 'check':
             p.add_argument('--out', type=Path, default=Path('overlay'), help='folder for the pages and flags')
+            p.add_argument('--second', type=Path, help="another OCR's reading of the same pages, for 'remake' in the --json "
+                           'output: a lines file or plain text (for one scan), or a folder of NAME.xml, NAME.jsonl or NAME.txt')
             p.add_argument('--show-flags', action='store_true', help="list the program's flags under each line")
         if name == 'measure':
             p.add_argument('--seed', type=int, default=1)
@@ -179,6 +212,7 @@ def main(argv=None) -> None:
         ty = tf.Type.load(a.type)
         cols = _columns(_scans(a.scans), None, a.scale, log, a.columns, table, ruled, skipped, ty.ratio)
         nothing_set(cols)
+        second = _second(a.second, _scans(a.scans), a.columns, table, ruled) if a.second else {}
         done = check.check(cols, ty)
         a.out.mkdir(parents=True, exist_ok=True)
         with open(a.out / 'flags.tsv', 'w', newline='', encoding='utf-8') as fh:
@@ -200,6 +234,12 @@ def main(argv=None) -> None:
         say(f'open {page}')
         result = {'flags': n, 'flags_tsv': str(a.out / 'flags.tsv'), 'page': str(page),
                   'lines': sum(len(col) for col, _ in done), 'skipped': skipped}
+        if as_json:
+            result['by_line'] = [{'page': l.get('page', ''), 'id': l['id'], 'remake': ok, 'why': why}
+                                 for col, here in done for l in col
+                                 for ok, why in [check.remake(l, here, second.get((l.get('page', ''), l['id'])))]]
+            result['by_line'] += [{'page': k['page'], 'id': k['id'], 'remake': False, 'why': [f"not set: {k['why']}"]}
+                                  for k in skipped]
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)

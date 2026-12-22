@@ -1,0 +1,187 @@
+"""When a line may be printed again from the learned type.  The failing case comes first: a page
+printed with [GG8: whose text says IGG8:.  In a type like Times, with no [ learned, the check has no
+flag on it, so the first rule tried (no flag but `worn`, every letter learned) printed the wrong letter."""
+import json
+import random
+
+import numpy as np
+import pytest
+
+from overlay_proof import check, cli, pages, synth, typefit as tf
+
+RIGHT, WRONG = 'natura est [GG8: secundum', 'natura est IGG8: secundum'
+
+
+def columns(im):
+    return pages.columns(im, pages.read_lines(im.with_suffix('.jsonl')), name=im.stem)
+
+
+def retext(im, n, text):
+    """Line n of the page as an OCR misread it."""
+    f = im.with_suffix('.jsonl')
+    L = [json.loads(s) for s in open(f, encoding='utf-8')]
+    L[n]['read'] = L[n]['text'] = text
+    f.write_text(''.join(json.dumps(l) + '\n' for l in L), encoding='utf-8')
+
+
+def serif():
+    """FreeSerif where the machine has it; else None, Pillow's own font, whose I and [ are less alike."""
+    try:
+        return synth.font(20, 'FreeSerif.ttf').path
+    except OSError:
+        return None
+
+
+@pytest.fixture(scope='module')
+def miss(tmp_path_factory):
+    """(the type before it saw a bracket, and after; the page printed with [GG8: whose text says IGG8:)"""
+    d, font = tmp_path_factory.mktemp('miss'), serif()
+    say = [f'{a} {t} {b}' for t, a, b in zip(synth.text_lines(22, random.Random(4), 34), ['IGG8:', 'GI8:', 'I8 G:', 'G8I:'] * 6,
+                                             ['8IG', 'GI8', 'IG:', 'II8G'] * 6)]
+    never = check.learn(columns(synth.page(d / 'plain', say, seed=1, font_path=font)))
+    both = tf.extend(never, columns(synth.page(d / 'marked', [s.replace('I', '[') for s in say[:14]], seed=2, font_path=font)))
+    test = synth.page(d / 'test', [RIGHT] + say[:9], seed=3, font_path=font)
+    retext(test, 0, WRONG)
+    return never, both, test
+
+
+def test_the_miss_with_no_bracket_learned(miss):
+    never, _, test = miss
+    assert '[' not in never.idx and never.count[never.idx['I']] >= check.ENOUGH
+    (col, here), = check.check(columns(test), never)
+    if serif():                                                           # the old rule's miss
+        assert {f['kind'] for f in check.flags(col[0], here, all_kinds=True)} <= {'worn'}
+    ok, why = check.remake(col[0], here, second=WRONG)                    # even where both readings share it
+    assert not ok and any(w.startswith("look-alike: 'I'") and '[' in w for w in why), why
+
+
+def test_the_miss_with_the_bracket_learned(miss):
+    _, both, test = miss
+    assert both.count[both.idx['[']] >= check.ENOUGH
+    (col, here), = check.check(columns(test), both)
+    ok, why = check.remake(col[0], here, second=WRONG)
+    assert not ok and any("'I'" in w and '[' in w and w.startswith(('flag', 'margin')) for w in why), why
+
+
+FORMS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:;'-[]()|!?&"
+
+
+@pytest.fixture(scope='module')
+def drawn(tmp_path_factory):
+    """Pillow's own font as a type: every letter it has, drawn and not learned, for the rule needs far
+    more pages to learn them all than a test has time for.  (type, a page set by it)"""
+    from PIL import Image, ImageDraw, ImageFilter
+    big, s = 2 * 28, tf.PITCH / 40 / 2                   # as `synth.page` draws, and `pages.columns` enlarges
+    f, T, r, q = synth.font(big), [], [], []
+    sorts = list(FORMS) + ['fi', 'fl', 'ff', 'ffi', 'ffl']
+    for c in sorts:
+        im = Image.new('L', (400, 300), 255)
+        ImageDraw.Draw(im).text((200, 150), c, font=f, fill=0, anchor='ls')
+        im = im.filter(ImageFilter.GaussianBlur(1.2)).resize((round(400 * s), round(300 * s)), Image.LANCZOS)
+        ink = np.pad(np.clip((255 - np.asarray(im, np.float32)) / 215 * 1.15 - .1, 0, 1), tf.HALF)
+        on = np.flatnonzero(ink.sum(0) > .5)
+        x, y = int(round((on[0] + on[-1]) / 2)), int(round(150 * s)) + tf.HALF
+        T.append(ink[y - tf.UP:y + tf.DOWN, x - tf.HALF:x + tf.HALF + 1])
+        a = 200 * s + tf.HALF                            # where its advance starts
+        q.append(x - a)
+        r.append(a + f.getlength(c) * s - x)
+    n = np.zeros(len(sorts))
+    ty = tf.Type(sorts, np.stack(T).astype(np.float32), n, np.array(r), np.array(q), n.astype(int) + 100)
+    say = ['quod eum uterque nos', 'SECVNDVM NATVRAM', 'the raven, a cat: do'] * 4
+    im = synth.page(tmp_path_factory.mktemp('drawn') / 'page', say, seed=5)
+    return ty, im, say
+
+
+@pytest.fixture
+def known(monkeypatch):
+    """The look-alike table cut to the letters Pillow's font has: it has no accented ones."""
+    has = lambda f: all(c in FORMS for c in f)
+    monkeypatch.setattr(check, 'LOOKS', {f: [g for g in G if has(g)] for f, G in check.LOOKS.items() if has(f)})
+
+
+def test_a_right_line_is_remade_and_a_wrong_one_is_not(drawn, known):
+    ty, im, say = drawn
+    (col, here), = check.check(columns(im), ty)
+    for l, text in zip(col[:3], say):
+        assert check.remake(l, here, second='  ' + text.replace(' ', '  ')) == (True, [])
+    l = col[0]
+    for wrong in ('quod cum uterque nos', 'quod eum uterqne nos', 'quod eum utcrque nos', 'qnod eum uterque nos'):
+        check.reset(l, wrong, here)
+        ok, why = check.remake(l, here, second=wrong)
+        assert not ok, wrong
+    check.reset(l, say[0], here)
+
+
+def test_the_second_reading(drawn, known):
+    ty, im, say = drawn
+    (col, here), = check.check(columns(im), ty)
+    assert check.remake(col[0], here) == (False, ['second reading: none given'])
+    ok, why = check.remake(col[0], here, second=say[0].replace('eum', 'cum'))
+    assert not ok and len(why) == 1 and why[0].startswith('second reading: differs')
+    assert not check.remake(col[0], here, second='quodeum uterque nos')[0]          # a space more or less is a difference
+    assert check.remake(col[0], here, need_second=False) == (True, [])
+
+
+def test_a_look_alike_seen_too_seldom_blocks_the_line(drawn, known):
+    ty, im, _ = drawn
+    ty = tf.Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, ty.count.copy())
+    ty.count[ty.idx['c']] = check.ENOUGH - 1
+    (col, here), = check.check(columns(im), ty)
+    ok, why = check.remake(col[0], here, need_second=False)
+    assert not ok and "look-alike: 'e' could be c, not learned well enough" in why
+
+
+def test_a_mark_the_text_leaves_out_blocks_the_line(drawn, known):
+    ty, im, say = drawn
+    (col, here), = check.check(columns(im), ty)
+    for wrong in ('the raven a cat: do', 'the raven, a cat do'):
+        check.reset(col[2], wrong, here)
+        ok, why = check.remake(col[2], here, need_second=False)
+        assert not ok and any('leaves out' in w for w in why), why
+
+
+def test_a_mark_the_table_lacks_blocks_the_line(drawn, known, monkeypatch):
+    ty, im, _ = drawn
+    monkeypatch.delitem(check.LOOKS, 'q')
+    (col, here), = check.check(columns(im), ty)
+    assert any(w == "look-alike: 'q' has none listed" for w in check.remake(col[0], here, need_second=False)[1])
+
+
+def test_the_table_goes_both_ways_and_holds_what_is_planted():
+    for f, G in check.LOOKS.items():
+        assert G and all(f in check.LOOKS[g] for g in G), f
+    for a, b in list(check.PAIRS.items()) + [('I', '['), ('rn', 'm'), ('in', 'm'), ('ri', 'n'), ('.', ','), ('f', 'ſ'), ('é', 'è')]:
+        assert b in check.LOOKS[a] and a in check.LOOKS[b]
+
+
+def test_a_look_alike_is_parted_into_sorts_as_the_text_is():
+    l = {'text': 'fin til', 'ch': ['fi', 'n', 't', 'i', 'l'], 'k': np.arange(5)}
+    R = check.rivals(l)
+    assert (0, 1, 't', ['t', 'i']) in R and (0, 2, 'm', ['f', 'm']) in R           # ti for fi; m for the in of fin
+    assert (2, 4, 'f', ['fi']) in R and (0, 1, 'l', ['fl']) in R                   # fi for ti; fl for fi
+
+
+def test_json_gains_remake_and_why(drawn, tmp_path, capsys):
+    ty, im, say = drawn
+    ty.save(tmp_path / 't.npz')
+    run = lambda *more: cli.main(['check', str(im), '--type', str(tmp_path / 't.npz'), '--out', str(tmp_path / 'o'), '--json', *more])
+    capsys.readouterr()
+    run()
+    got = json.loads(capsys.readouterr().out)
+    assert got['lines'] == 12 and len(got['by_line']) == 12
+    assert all(r['remake'] is False and 'second reading: none given' in r['why'] for r in got['by_line'])
+    # plain text, in a folder; one line of it reads otherwise
+    (tmp_path / 'two').mkdir()
+    (tmp_path / 'two' / f'{im.stem}.txt').write_text('\n'.join(['quod eum uterque nox'] + say[1:]), encoding='utf-8')
+    run('--second', str(tmp_path / 'two'))
+    got = json.loads(capsys.readouterr().out)
+    said = [[w for w in r['why'] if w.startswith('second')] for r in got['by_line']]
+    assert said[0] == ["second reading: differs, 'quod eum uterque nox'"] and not any(said[1:])
+    # a lines file, with ids of its own
+    L = [json.loads(s) for s in open(im.with_suffix('.jsonl'), encoding='utf-8')]
+    (tmp_path / 'b.jsonl').write_text(''.join(json.dumps({**l, 'id': f'other{n}'}) + '\n' for n, l in enumerate(L)), encoding='utf-8')
+    run('--second', str(tmp_path / 'b.jsonl'))
+    got = json.loads(capsys.readouterr().out)
+    assert not any(w.startswith('second') for r in got['by_line'] for w in r['why'])
+    with pytest.raises(SystemExit, match='not a second one'):
+        run('--second', str(im.with_suffix('.jsonl')))

@@ -7,6 +7,7 @@ from __future__ import annotations
 import collections
 import random
 import re
+import unicodedata
 
 from . import typefit as tf
 
@@ -14,6 +15,21 @@ NEAR = 45            # a flag this close to a planted error (about two letters) 
 PAIRS = {'c': 'e', 'e': 'c', 'u': 'n', 'n': 'u', 'b': 'h', 'h': 'b', 'i': 'l', 'l': 'i', 't': 'r', 'r': 't',
          'a': 'o', 'o': 'a', 's': 'a', 'd': 'a', 'm': 'n', 'q': 'g', 'æ': 'œ', 'f': 't', 'v': 'y', 'p': 'q'}
 KINDS = ('letter', 'stop', 'digit', 'drop', 'add', 'one for two', 'two for one')
+
+# Forms that can be taken for one another, for `remake`.  Every form on a row looks like every other
+# form on that row, both ways; a form on several rows looks like all of theirs.  PAIRS is added to
+# it.  A letter or mark that stands nowhere here has no known look-alikes, and its line is not remade.
+LOOKALIKES = (
+    'I l 1 [ ] | ! i j', 'I J', 'j J', 'I T', '( [', ') ]', '? !',
+    'O 0 o Q', 'O C G D', '5 S s', '8 B 3 6', '8 &', 'P R B', 'E F', 'U V', 'V Y', 'M N H', 'H K', 'A 4', 'T 7', 'L I',
+    '0 1 2 3 4 5 6 7 8 9',                      # no word tells a wrong digit
+    'c e', 'h b', 'h k', 'u n', 'v y', 'f t ſ', 'g 9', 'b 6', 'æ œ', 'Æ Œ', 'x z',
+    'c C', 'k K', 'p P', 'u U', 'v V', 'w W', 'x X', 'y Y', 'z Z', 'z 2',         # one shape, two sizes
+    'rn m', 'cl d', 'vv w', 'VV W', 'in m', 'ni m', 'ri n', 'ii n', 'ii u', 'li h', 'ae æ', 'oe œ', 'AE Æ', 'OE Œ',
+    '. ,', ': ;', '- – —', "' ‘ ’", '" “ ”',
+    'a á à â ä ã å', 'e é è ê ë', 'i í ì î ï', 'o ó ò ô ö õ', 'u ú ù û ü', 'c ç', 'n ñ', 'y ý ÿ',
+    'A Á À Â Ä Ã Å', 'E É È Ê Ë', 'I Í Ì Î Ï', 'O Ó Ò Ô Ö Õ', 'U Ú Ù Û Ü', 'C Ç', 'N Ñ', 'Y Ý',
+)
 
 
 def learn(columns: list[list[dict]], log=lambda *a: None) -> tf.Type:
@@ -31,6 +47,122 @@ def flags(l: dict, ty: tf.Type, all_kinds: bool = False) -> list[dict]:
     """The line's flags.  'unseen' and 'worn' say nothing about the text and are left out unless asked for."""
     F = tf.flags(l, tf.score(l, ty), count=ty.seen)
     return F if all_kinds else [f for f in F if f['kind'] not in ('unseen', 'worn')]
+
+
+def _looks() -> dict[str, list[str]]:
+    out = collections.defaultdict(set)
+    for row in [r.split() for r in LOOKALIKES] + [list(p) for p in PAIRS.items()]:
+        for f in row:
+            out[f].update(g for g in row if g != f)
+    return {f: sorted(g) for f, g in out.items()}
+
+
+LOOKS = _looks()
+
+
+def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
+    """Each way the line's text could be a look-alike's: (i, j, the look-alike as text, the sorts
+    that would stand in place of letters i..j-1).  Put in as text and parted into sorts again, so
+    that ti for fi, or m for the in of fin, is judged with its ligature.  Accented forms the table
+    lacks (ā, ŏ) count too where they are among `sorts`, the sorts learned."""
+    bare = lambda c: unicodedata.normalize('NFD', c)[0]
+    marked = collections.defaultdict(set)
+    for c in sorts:
+        if len(c) == 1 and c not in LOOKS and c.isalpha():
+            marked[bare(c)].add(c)
+    out, at = [], 0
+    for n, w in enumerate(tf.nfc(l['text']).split()):
+        lig = n not in l.get('loose', ())
+        old = [s for _, s in tf.word_sorts(w, lig)]
+        names = l['ch'][at:at + len(old)]
+        for a in range(len(w)):
+            for f in {w[a:a + 1], w[a:a + 2]} & set(LOOKS):
+                if a + len(f) < len(w) and tf._mark(w[a + len(f)]):
+                    continue                                   # its mark goes with it: another letter
+                for g in LOOKS[f] + sorted(marked.get(bare(f), ()) if len(f) == 1 else ()):
+                    new = [s for _, s in tf.word_sorts(w[:a] + g + w[a + len(f):], lig)]
+                    i = 0
+                    while i < min(len(old), len(new)) - 1 and old[i] == new[i]:
+                        i += 1
+                    e = 0
+                    while e < min(len(old), len(new)) - i - 1 and old[-1 - e] == new[-1 - e]:
+                        e += 1
+                    j = len(old) - e
+                    style = names[i][len(old[i]):]             # a look-alike of an italic letter is italic
+                    put = [s + style if style and (s[0].isalpha() or style == tf.RAISED) else s for s in new[i:len(new) - e]]
+                    out.append((at + i, at + j, g, put))
+        at += len(old)
+    return out
+
+
+ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
+BEATS, SHARE = 0., 0.
+BLANK = .7              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
+
+
+def _listed(c: str) -> bool:
+    c = c.rstrip(tf.STYLES + tf.RAISED)
+    return all(x in LOOKS for x in (c if c in tf.LIGATURES else [c]))
+
+
+def contests(l: dict, ty: tf.Type) -> list[tuple]:
+    """Every letter of the line against each of its look-alikes: (i, j, the look-alike, seen, by, share).
+    `seen` is how often the least seen sort of the two was learned from, 0 if one never was (a thin
+    styled sort counts as never, for the check sets it as its roman sort); `by` and `share` are as
+    `typefit.contest` gives them, None where `seen` is 0."""
+    def seen(s):
+        n = int(ty.seen[ty.sorts.index(s)]) if s in ty.sorts else 0
+        return n if s[-1] not in tf.STYLES + tf.RAISED or n >= tf.STYLED_MIN else 0
+    known, res, out, cut = {}, tf._own(l) - tf.render(l, ty.T), [], {}
+    kept = ty.__dict__.setdefault('kept', {})
+    for i, j, g, put in rivals(l, ty.sorts):
+        for s in put + l['ch'][i:j]:
+            if s not in known:
+                known[s] = seen(s)
+        n = min(known[s] for s in put + l['ch'][i:j])
+        out.append((i, j, g, n, *(tf.contest(l, ty, i, j, put, res, kept, cut) if n else (None, None))))
+    return out
+
+
+def left_out(l: dict, ty: tf.Type) -> tuple[float, str]:
+    """Blank paper is a look-alike too: how much of a mark's ink stands where the text has none, and the mark."""
+    marks = [s for s, n in zip(ty.sorts, ty.seen) if n and s in LOOKS and not s.isalnum()]
+    return tf.left_over(l, ty, marks, tf._own(l) - tf.render(l, ty.T))
+
+
+def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = True) -> tuple[bool, list[str]]:
+    """Whether the line may be printed again from the learned type in place of its scan, and why not.
+    Only where nothing speaks against the text: a wrong letter in clean type shows no sign of it.
+      flag            the check has a flag on the line, `worn` aside
+      look-alike      one of a letter's look-alikes (LOOKALIKES) was never learned, or too seldom, so
+                      nothing shows that the ink is not that one
+      margin          a letter does not beat a look-alike clearly enough on this line's ink, or ink
+                      that no letter accounts for could be a mark the text leaves out
+      second reading  another OCR's reading of the line (`second`) differs, or there is none;
+                      need_second=False leaves this one out, for measuring
+    Every reason starts with one of these names.  `ty` is the type as the column prints it (`check`)."""
+    why = [f"flag: {f['kind']} at {f['has'] or f['fits']!r}" + (f", fits {f['fits']!r}" if f['has'] and f['fits'] else '')
+           for f in flags(l, ty, all_kinds=True) if f['kind'] != 'worn']
+    lack, close = {}, {}
+    for i, j, g, seen, by, share in contests(l, ty):
+        has = ''.join(l['ch'][i:j])
+        if seen < ENOUGH:
+            lack.setdefault(has, []).append(g)
+        if seen and (by < BEATS or share < SHARE):
+            close.setdefault(has, set()).add(g)
+    why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in l['ch'] if not _listed(c))]
+    why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
+    why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
+    ink, mark = left_out(l, ty)
+    if ink > BLANK:
+        why.append(f'margin: ink the text leaves out could be {mark!r}')
+    if need_second:
+        even = lambda s: ' '.join(tf.nfc(s).split())
+        if second is None:
+            why.append('second reading: none given')
+        elif even(second) != even(l['text']):
+            why.append(f'second reading: differs, {even(second)!r}')
+    return not why, why
 
 
 def check(columns: list[list[dict]], ty: tf.Type) -> list[tuple[list[dict], tf.Type]]:

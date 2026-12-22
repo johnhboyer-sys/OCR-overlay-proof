@@ -964,6 +964,115 @@ def score(l: dict, ty: Type) -> dict:
     return {'margin': margin, 'free': free, 'alien': alien, 'held': held, 'other': other, 'loose': loose, 'dot': dots(l, ty), 'tight': tight(l, ty)}
 
 
+def parts(T: np.ndarray, gap: int = 2) -> list[list[np.ndarray]]:
+    """Each sort's picture, and every run of the parts that `gap` blank columns or more hold apart.
+    A sort learned from few copies can keep a stroke of the letter that stood beside it: as a
+    look-alike it is tried without that too, or a wrong letter would beat a spoilt picture of the right one."""
+    out = []
+    for t in T:
+        on = np.flatnonzero(t.max(0) > .03)
+        cut = np.split(on, np.flatnonzero(np.diff(on) > gap) + 1) if len(on) else []
+        runs = [t]
+        for a in range(len(cut)):
+            for b in range(a, len(cut)):
+                if b - a + 1 < len(cut):
+                    p = np.zeros_like(t)
+                    p[:, cut[a][0]:cut[b][-1] + 1] = t[:, cut[a][0]:cut[b][-1] + 1]
+                    if (p ** 2).sum() > .2 * (t ** 2).sum():
+                        runs.append(p)
+        out.append(runs)
+    return out
+
+
+def _bears(res: np.ndarray, sorts: list[np.ndarray], at: list[int], d: int, seen: dict, reach: int = 4,
+           closer: int = W) -> float:
+    """How much of the ink `res` these `sorts` account for, set side by side, each within `reach`
+    pixels of its place in `at` and all within a row of `d`: the energy of the ink their picture takes
+    up at the inking that suits it best, so a pale or heavy letter is not held against its shape.
+    Every setting is tried but those that put two neighbours more than `closer` pixels nearer than
+    they stand in `at`.  `seen` keeps the patches of ink cut so far."""
+    best, n = 0., len(sorts)
+    X = [np.arange(max(HALF, x - reach), min(res.shape[1] - HALF - 1, x + reach) + 1) for x in at]
+    if not all(len(x) for x in X):
+        return best
+    full = sum(float((t ** 2).sum()) for t in sorts)
+    for a in range(n - 1):                              # what two neighbours share where they overlap
+        step = X[a + 1][None] - X[a][:, None]
+        both = {int(s): 2 * float((sorts[a][:, max(0, s):W + min(0, s)] * sorts[a + 1][:, max(0, -s):W - max(0, s)]).sum())
+                for s in np.unique(step) if abs(s) < W}
+        near = at[a + 1] - at[a] - closer
+        full = full + np.array([both.get(int(s), 0.) if s >= near else np.inf for s in step.ravel()]).reshape(
+            [len(x) if m in (a, a + 1) else 1 for m, x in enumerate(X)])
+    for dd in range(max(-2, d - 1), min(2, d + 1) + 1):
+        got = 0.
+        for m, t in enumerate(sorts):
+            key = (dd, int(X[m][0]), int(X[m][-1]))
+            if key not in seen:
+                seen[key] = np.stack([res[EDGE + dd:EDGE + dd + H, x - HALF:x + HALF + 1].ravel() for x in X[m]])
+            got = got + (seen[key] @ t.ravel()).reshape([-1 if m == q else 1 for q in range(n)])
+        best = max(best, float((np.maximum(got, 0) ** 2 / np.maximum(full, 1e-6)).max()))
+    return best
+
+
+CLOSER = 3              # metal type does not overlap: r and n set over one another would pass for any m
+
+
+def contest(l: dict, ty: Type, i: int, j: int, other: list[str], res: np.ndarray, kept: dict, seen: dict) -> tuple[float, float]:
+    """The letters i..j-1 of the line against the sorts `other` set in their place, on the line's own
+    ink (`res`: what the line's letters leave of it).  Returns (how much more of the ink the text's
+    letters account for, that as a share of what it is where the print is the text's letters, whole
+    and clean): 1 is a clean print of the text, 0 as like one as the other, below 0 more like the
+    other.  `kept` holds what is the same for the whole column, `seen` for the line."""
+    if 'parts' not in kept:
+        kept['parts'] = parts(ty.T)
+    mine, new = [int(k) for k in l['k'][i:j]], [ty.idx[c] for c in other]
+    at, d = [int(x) for x in l['xi'][i:j]], int(l['dy'][i])
+    # side by side as the type sets them, in the middle of the room; as far to either side as brings
+    # their edges level, for L is as like I on its stem as in its middle
+    lo, hi = at[0] - ty.q[mine[0]], at[-1] + ty.r[mine[-1]]
+    put = np.cumsum([0.] + [ty.r[a] + ty.q[b] for a, b in zip(new, new[1:])])
+    side = (hi - lo - ty.q[new[0]] - ty.r[new[-1]] - put[-1]) / 2
+    put, reach = [int(round(x)) for x in put + lo + ty.q[new[0]] + side], 4 + min(10, int(abs(side) + 1))
+    if (i, j) not in seen:
+        bare = res.copy()
+        for n in range(i, j):
+            _draw(bare, ty.T[l['k'][n]], l['xi'][n], EDGE + l['dy'][n])
+        seen[i, j] = bare, {}
+
+    def beats(ink, cut, off, d):
+        ways = [[p] for p in kept['parts'][new[0]]] if len(new) == 1 else [[ty.T[k] for k in new]]
+        return _bears(ink, [ty.T[k] for k in mine], [x + off for x in at], d, cut) - max(
+            _bears(ink, w, [x + off for x in put], d, cut, reach, CLOSER) for w in ways)
+    by = beats(*seen[i, j], 0, d)
+    key = (tuple(mine), tuple(new), tuple(x - at[0] for x in at), tuple(x - at[0] for x in put), reach)
+    if key not in kept:                     # the same contest where the ink is the text's own sorts
+        clean, off = np.zeros((res.shape[0], 8 * W), np.float32), 3 * W - at[0]
+        for k, x in zip(mine, at):
+            _draw(clean, ty.T[k], x + off, EDGE)
+        kept[key] = beats(clean, {}, off, 0)
+    return by, by / max(kept[key], 1e-6)
+
+
+def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[float, str]:
+    """The mark that the ink the line's letters leave (`res`) looks most like, and how much of that
+    mark's ink is there: 1 is a whole mark that the text leaves out, 0 is clean paper."""
+    ks = [ty.idx[c] for c in marks]
+    lo, hi = max(HALF, int(l['xi'].min()) - HALF), min(res.shape[1] - HALF - 1, int(l['xi'].max()) + HALF)
+    if not ks or hi < lo:
+        return 0., ''
+    S = ty.T[ks]
+    wide = np.flatnonzero(S.max((0, 1)) > .02)
+    a, b = int(wide[0]), int(wide[-1]) + 1
+    S = S[:, :, a:b].reshape(len(ks), -1)
+    whole, best = np.maximum((S ** 2).sum(1), 1e-6), (0., '')
+    for d in range(-2, 3):
+        ink = np.lib.stride_tricks.sliding_window_view(res[EDGE + d:EDGE + d + H], b - a, axis=1)[:, lo - HALF + a:hi - HALF + a + 1]
+        got = ink.transpose(1, 0, 2).reshape(hi - lo + 1, -1) @ S.T / whole
+        k = int(got.max(0).argmax())
+        best = max(best, (float(got[:, k].max()), marks[k]))
+    return best
+
+
 SWAP, HELD, LOOSE = 4., .45, 14.      # SWAP 4, not 6: Bonitz then catches 223 of 237 stops set for commas, not 200
 ROOM = 7                # pixels a letter may stand off the place its neighbours give it
 DOT = .5                # half a dot: less is none, more is one

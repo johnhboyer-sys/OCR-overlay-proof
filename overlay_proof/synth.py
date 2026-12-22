@@ -36,6 +36,70 @@ def text_lines(n: int, rng: random.Random, width: int = 52) -> list[str]:
     return out
 
 
+RARE = ('bcdfghjklmnpqrstvwxyzſæœ' 'áàâäãåéèêëíìîïóòôöõúùûüçñýÿ' 'ABCDEFGHIJKLMNOPQRSTUVWXYZÆŒ'
+        'ÁÀÂÄÃÅÉÈÊËÍÌÎÏÓÒÔÖÕÚÙÛÜÇÑÝ' '0123456789' '.,:;-–—\'‘’"“”[]|!()?&')
+JOINED = ('cornu clara dicli vvlt vincit triin filia finit flumen affert offert efficit afflat '
+          'effluit ritu VVlt nihil efficiens poena coepit OEta AEneas').split()       # ligatures, and pairs that look like one letter
+
+
+def full_lines(n: int, rng: random.Random, without: str = '', width: int = 52) -> list[str]:
+    """Lines of the same words with every letter, figure and mark of RARE dealt among them about
+    equally often, but none of those in `without`."""
+    deck, out = [], []
+
+    def deal(ok):
+        """The next character of the deck that will do."""
+        for turn in range(2):
+            for i, c in enumerate(deck):
+                if ok(c):
+                    return deck.pop(i)
+            new = [c for c in RARE if c not in without]
+            rng.shuffle(new)
+            deck.extend(new)
+        return ''
+    any_ = lambda c: True
+    while len(out) < n:
+        words, size = [], 0
+        while size < width:
+            w = rng.choice(JOINED if rng.random() < .12 else WORDS)
+            for ok in (any_, lambda c: not c.isalnum()) if rng.random() < .3 else (any_,):
+                c = deal(ok)
+                if c.isdigit():
+                    w = c + ''.join(deal(str.isdigit) for _ in range(rng.randint(0, 2)))
+                elif c.isupper():
+                    w = c + w[1:] if rng.random() < .85 else c + ''.join(deal(str.isupper) for _ in range(rng.randint(1, 2)))
+                elif c.isalpha():
+                    i = rng.randrange(len(w))
+                    w = w[:i] + c + w[i + 1:]
+                elif c in '[(‘“|':
+                    w = c + w
+                elif c in '-–—\'"':
+                    w = w + c + rng.choice(WORDS)
+                else:
+                    w += c
+            w = ''.join(c for c in w if c not in without)
+            if w:
+                words.append(w)
+                size += len(w) + 1
+        out.append(' '.join(words))
+    return out
+
+
+def _worn(im, wear: float, rng):
+    """The page, drawn at twice the size, with patches of its strokes a pixel or so thicker all round
+    and gaps broken in the rest: at `wear` 1 about one gap to every four letters, at 2 one to every two."""
+    from PIL import Image, ImageDraw, ImageFilter
+    on = Image.new('L', (im.width // 60 + 1, im.height // 60 + 1))
+    on.putdata([255 if v < .15 * wear else 0 for v in rng.random(on.width * on.height)])
+    im = Image.composite(im.filter(ImageFilter.MinFilter(3)), im, on.resize(im.size, Image.BICUBIC))
+    d = ImageDraw.Draw(im)
+    ys, xs = np.nonzero(np.asarray(im) < 128)
+    for i in rng.integers(0, len(xs), int(len(xs) * wear / 1000)):
+        a, b = rng.uniform(1.5, 4, 2)
+        d.ellipse((xs[i] - a, ys[i] - b, xs[i] + a, ys[i] + b), fill=255)
+    return im
+
+
 def font(size: int, path: str | None = None):
     from PIL import ImageFont
     if path:
@@ -44,9 +108,10 @@ def font(size: int, path: str | None = None):
 
 
 def page(out: Path, lines: list[str], size: int = 28, pitch: int = 40, seed: int = 0,
-         font_path: str | None = None, margin: int = 60, own_blocks: bool = False) -> Path:
+         font_path: str | None = None, margin: int = 60, own_blocks: bool = False, wear: float = 0) -> Path:
     """Draw the lines at twice the size and shrink, for soft edges; then a little noise.  With
-    `own_blocks` each line is a block of its own, as an OCR lays out verse or headings."""
+    `own_blocks` each line is a block of its own, as an OCR lays out verse or headings.
+    `wear`, 1 or 2, prints and scans the page worse: thickened and broken strokes, more blur, more noise."""
     from PIL import Image, ImageDraw, ImageFilter
     big, f = 2, font(2 * size, font_path)
     w = margin * 2 + max(int(f.getlength(t)) for t in lines) // big + 20
@@ -69,9 +134,11 @@ def page(out: Path, lines: list[str], size: int = 28, pitch: int = 40, seed: int
         rows.append({'id': f'l{n:03d}', 'block': f'b{n}' if own_blocks else 'b0',
                      'box': [margin, round(top, 1), margin + f.getlength(t) / big, round(y / big + size * .3, 1)],
                      'read': t, 'x': [[round(a, 1), round(b, 1)] for a, b in xs], 'text': t, 'use': True})
-    im = im.filter(ImageFilter.GaussianBlur(1.2)).resize((w, h), Image.LANCZOS)
+    if wear:
+        im = _worn(im, wear, rng)
+    im = im.filter(ImageFilter.GaussianBlur(1.2 + .5 * wear)).resize((w, h), Image.LANCZOS)
     a = np.asarray(im, np.float32)
-    a = a * rng.uniform(.97, 1.0, a.shape) + rng.normal(0, 6, a.shape)
+    a = a * rng.uniform(.97, 1.0, a.shape) + rng.normal(0, 6 + 6 * wear, a.shape)
     a = 235 - (235 - np.clip(a, 0, 255)) * .9                     # grey paper, ink not quite black
     Image.fromarray(np.uint8(np.clip(a, 0, 255))).save(out.with_suffix('.png'))
     with open(out.with_suffix('.jsonl'), 'w', encoding='utf-8') as fh:
