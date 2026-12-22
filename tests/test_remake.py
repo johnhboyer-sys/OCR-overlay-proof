@@ -140,6 +140,22 @@ def test_a_mark_the_text_leaves_out_blocks_the_line(drawn, known):
         assert not ok and any('leaves out' in w for w in why), why
 
 
+def test_a_bracket_set_for_the_other_does_not_beat_it(drawn, known):
+    """In FreeSerif the stem of [ is at the left of its room and that of ] at the right, so that the
+    right bracket, tried only where its room fits, stood pixels off the ink the wrong one was set on."""
+    ty, _, _ = drawn
+    q, r = ty.q.copy(), ty.r.copy()
+    q[ty.idx['[']], r[ty.idx['[']], q[ty.idx[']']], r[ty.idx[']']] = 5, 14, 14, 5
+    ty = tf.Type(ty.sorts, ty.T, ty.off, r, q, ty.count)
+    say = ['quod [eum] nos', 'quod eum] nos', 'quod [eum nos'] * 3
+    im = synth.page(drawn[1].parent / 'brackets', say, seed=6)
+    (col, here), = check.check(columns(im), ty)
+    for l, wrong, has in ((col[1], 'quod eum[ nos', '['), (col[2], 'quod ]eum nos', ']')):
+        check.reset(l, wrong, here)
+        got = [c for c in check.contests(l, here) if l['ch'][c[0]] == has and c[2] in '[]']
+        assert got and all(c[5] < 0 for c in got), got
+
+
 def test_a_mark_the_table_lacks_blocks_the_line(drawn, known, monkeypatch):
     ty, im, _ = drawn
     monkeypatch.delitem(check.LOOKS, 'q')

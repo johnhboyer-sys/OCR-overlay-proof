@@ -32,7 +32,7 @@ FACES = {'Liberation Serif': 'liberation/LiberationSerif-Regular.ttf', 'DejaVu S
          'FreeSerif': 'freefont/FreeSerif.ttf', 'FreeSerif Bold': 'freefont/FreeSerifBold.ttf'}
 WEAR = {'clean': 0, 'worn': 1, 'badly worn': 2}             # see `synth.page`
 SET = [('set', f, w, 100 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in list(FACES)[:3])]
-TEST = [('test', f, w, 200 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
+TEST = [('test', f, w, 300 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
 LEARN_PAGES, LEARN_LINES = 4, 38
 LONG_PAGES, SHORT_PAGES, TEST_LINES = 2, 4, 24          # half of each test page is plain text, half full of rare letters
 LONG, SHORT = 52, 26                    # letters a line: whole lines for the share remade, short ones for the errors,
@@ -184,6 +184,18 @@ def report(R: list[dict]) -> str:
             k = sum(map(safe, W))
             out.append(f'  {name:28} {k} of {len(W)}, upper bound {100 * bound(k, len(W)):.2f}%')
         n = len(kinds['asked for (KINDS and pairs)'])
+        W = kinds['asked for (KINDS and pairs)']
+        book_ = lambda r: (r['face'], r['wear'], r['line'])
+        good, open_ = {book_(r) for r in right if safe(r)}, [r for r in W if not r['flags']]
+        for name, L in (('in lines safe before the error', [r for r in W if book_(r) in good]), ('that raise no flag', open_),
+                        ('in clean books', [r for r in W if r['wear'] == 'clean'])):
+            out.append(f'    of these, {name}: {sum(map(safe, L))} of {len(L)}, upper bound {100 * bound(sum(map(safe, L)), len(L)):.2f}%')
+        # the one contest between the letter planted and the letter printed, whatever else stops the line
+        lead = [(max((c[4] for c in r['close'] if c[1] == r['kind'].split('>')[0] and c[0] == r['kind'].split('>')[1]
+                      and c[3] >= check.BEATS), default=-9.), r) for r in open_ if '>' in r['kind']]
+        over = [(v, r) for v, r in lead if v >= check.SHARE]
+        out.append(f"    look-alike pairs that raise no flag: {len(lead)}; the wrong letter itself beats the printed one in at most "
+                   f"{len(over)}" + ''.join(f"; {r['kind']} {r['face']}, {r['wear']}, share {v:.2f}" for v, r in over))
         out.append(f'  with a second reading that has the print right: 0 of {n} by the rule, for it differs from the text')
         for k in check.KINDS + EXTRA:
             W = [r for r in wrong if r['kind'] == k]
@@ -206,7 +218,6 @@ def report(R: list[dict]) -> str:
         O = [r for r in A if r['kind'] == 'ordinary book']
         out.append(f"  plain text, where | and the long s were never learned: {of(len(O), sum(map(safe, O)))}")
         out.append('proof that the measure can fail, lines with a planted error called safe:')
-        W = kinds['asked for (KINDS and pairs)']
         out.append(f'  condition 3 off: {sum(safe(r, 3) for r in W)} of {len(W)}')
         if never:
             out.append(f'  printed letter never learned: {sum(map(safe, never))} of {len(never)}; with condition 2 off: '

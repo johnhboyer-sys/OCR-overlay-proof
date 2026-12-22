@@ -1032,7 +1032,9 @@ def contest(l: dict, ty: Type, i: int, j: int, other: list[str], res: np.ndarray
     lo, hi = at[0] - ty.q[mine[0]], at[-1] + ty.r[mine[-1]]
     put = np.cumsum([0.] + [ty.r[a] + ty.q[b] for a, b in zip(new, new[1:])])
     side = (hi - lo - ty.q[new[0]] - ty.r[new[-1]] - put[-1]) / 2
-    put, reach = [int(round(x)) for x in put + lo + ty.q[new[0]] + side], 4 + min(10, int(abs(side) + 1))
+    put = [int(round(x)) for x in put + lo + ty.q[new[0]] + side]
+    # and as far as the middle of the text's letters: a ] set for a [ stands where the stem is, not its room
+    reach = 4 + min(14, max(int(abs(side) + 1), abs(put[0] + put[-1] - at[0] - at[-1]) // 2 + 1))
     if (i, j) not in seen:
         bare = res.copy()
         for n in range(i, j):
