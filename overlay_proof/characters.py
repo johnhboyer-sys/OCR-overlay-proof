@@ -64,7 +64,7 @@ def _pictures(done: list, chars: str) -> list[tuple[str, str]]:
     """The letters that could be one of `chars` and look least like themselves: (read as, picture)."""
     near, at = {g for c in chars for g in check.LOOKS.get(c, ())}, []
     for col, here in done:
-        at += [(check.unlike(l, here)[n], c, l, n) for l in col for n, c in enumerate(l['ch']) if c in near]
+        at += [(check.unlike(l, here)[n][0], c, l, n) for l in col for n, c in enumerate(l['ch']) if c in near]
     out = []
     for _, c, l, n in sorted(at, key=lambda a: -a[0]):
         if len(out) == SHOW or sum(d == c for d, _ in out) == EACH:

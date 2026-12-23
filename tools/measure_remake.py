@@ -34,7 +34,7 @@ WEAR = {'clean': 0, 'worn': 1, 'badly worn': 2}             # see `synth.page`
 SET = [('set', f, w, 100 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in list(FACES)[:3])]
 TEST = [('test', f, w, 400 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
 # Books with no foreign characters, by `characters`: for the lines remade when nobody says what the book prints
-PLAIN = [('plain-' + role, f, w, seed + n) for role, seed, faces in (('set', 500, list(FACES)[:3]), ('test', 600, list(FACES)))
+PLAIN = [('plain-' + role, f, w, seed + n) for role, seed, faces in (('set', 500, list(FACES)[:3]), ('test', 700, list(FACES)))
          for n, (w, f) in enumerate((w, f) for w in ('clean', 'worn') for f in faces)]
 FOREIGN = ''.join(sorted(set(''.join(characters.SETS.values()))))
 LEARN_PAGES, LEARN_LINES = 4, 38
@@ -45,8 +45,19 @@ EXTRA = ('mark lost', 'mark put in', 'any letter')
 CLOSE = 1.2, 25.                        # contests won by both a greater share and more ink than this are not kept
 
 
-def columns(image: Path) -> list[list[dict]]:
-    return pages.columns(image, pages.read_lines(image.with_suffix('.jsonl')), name=image.stem)
+def columns(image: Path, ratio: float | None = None) -> list[list[dict]]:
+    return pages.columns(image, pages.read_lines(image.with_suffix('.jsonl')), name=image.stem, ratio=ratio)
+
+
+def learn(images: list[Path], to: Path) -> tf.Type:
+    """The book's type, with one ratio for all its pages, as the command `learn` does it."""
+    if to.exists():
+        return tf.Type.load(to)
+    ratio = pages.book_ratio([(p, pages.read_lines(p.with_suffix('.jsonl'))) for p in images])
+    ty = check.learn([c for p in images for c in columns(p, ratio)])
+    ty.ratio = ratio
+    ty.save(to)
+    return ty
 
 
 def make(job, work: Path, fonts: Path):
@@ -55,19 +66,14 @@ def make(job, work: Path, fonts: Path):
     d = work / f'{role}-{face}-{state}'.replace(' ', '')
     d.mkdir(parents=True, exist_ok=True)
     rng = random.Random(seed)
-    draw = lambda name, lines, n: columns(synth.page(d / name, lines, seed=seed * 100 + n, wear=WEAR[state],
-                                                     font_path=str(fonts / FACES[face])))
+    draw = lambda name, lines, n: synth.page(d / name, lines, seed=seed * 100 + n, wear=WEAR[state], font_path=str(fonts / FACES[face]))
     text = [synth.full_lines(LEARN_LINES, rng) for _ in range(LEARN_PAGES)]
-    if (d / 'type.npz').exists():
-        ty = tf.Type.load(d / 'type.npz')
-    else:
-        ty = check.learn([c for n, t in enumerate(text) for c in draw(f'learn-{n}', t, n)])
-        ty.save(d / 'type.npz')
+    ty = learn([draw(f'learn-{n}', t, n) for n, t in enumerate(text)], d / 'type.npz')
     test = []
     for n in range(LONG_PAGES + SHORT_PAGES):
         half, width = TEST_LINES // 2, LONG if n < LONG_PAGES else SHORT
         lines = [t for two in zip(synth.text_lines(half, rng, width), synth.full_lines(half, rng, width=width)) for t in two]
-        (col, here), = check.check(draw(f'test-{n}', lines, 50 + n), ty)
+        (col, here), = check.check(columns(draw(f'test-{n}', lines, 50 + n), ty.ratio), ty)
         test.append((n < LONG_PAGES, col, here))
     return test
 
@@ -158,11 +164,7 @@ def plain_book(job, work: Path, fonts: Path) -> list[dict]:
     d.mkdir(parents=True, exist_ok=True)
     draw = lambda name, lines, n: synth.page(d / name, lines, seed=seed * 100 + n, wear=WEAR[state], font_path=str(fonts / FACES[face]))
     text = [synth.full_lines(LEARN_LINES, rng, FOREIGN) for _ in range(LEARN_PAGES)]
-    if (d / 'type.npz').exists():
-        ty = tf.Type.load(d / 'type.npz')
-    else:
-        ty = check.learn([c for n, t in enumerate(text) for c in columns(draw(f'learn-{n}', t, n))])
-        ty.save(d / 'type.npz')
+    ty = learn([draw(f'learn-{n}', t, n) for n, t in enumerate(text)], d / 'type.npz')
 
     def judged(l, here, absent, **about):
         ok, why = check.remake(l, here, need_second=False, absent=absent)
@@ -172,7 +174,7 @@ def plain_book(job, work: Path, fonts: Path) -> list[dict]:
     for n in range(4):                                       # two pages of whole lines, two of short ones for the errors
         long = n < 2
         lines = [t for two in zip(synth.text_lines(half, rng, LONG if long else SHORT), synth.full_lines(half, rng, FOREIGN, LONG if long else SHORT)) for t in two]
-        (col, here), = check.check(columns(draw(f'test-{n}', lines, 50 + n)), ty)
+        (col, here), = check.check(columns(draw(f'test-{n}', lines, 50 + n), ty.ratio), ty)
         absent = characters.absent(characters.choose(characters.found(lines, ty)))
         for i, l in enumerate(col):
             t = l['text']
@@ -199,7 +201,7 @@ def plain_book(job, work: Path, fonts: Path) -> list[dict]:
             read.append(t[:i] + g + t[i + len(g) if g in t else i + 1:])
         im = draw(f'foreign-{n}', lines, 70 + n)
         L = [json.loads(s) for s in open(im.with_suffix('.jsonl'), encoding='utf-8')]
-        (col, here), = check.check(columns(im), ty)
+        (col, here), = check.check(columns(im, ty.ratio), ty)
         absent = characters.absent(characters.choose(characters.found(read, ty)))
         for l, t in zip(col, read):
             check.reset(l, t, here)
@@ -218,7 +220,7 @@ def report_plain(R: list[dict]) -> str:
         A = [r for r in R if r['role'] == role]
         if not A:
             continue
-        out += ['', f"== books with no foreign characters, {role}: {len({(r['face'], r['wear']) for r in A})} books; ODD {check.ODD}",
+        out += ['', f"== books with no foreign characters, {role}: {len({(r['face'], r['wear']) for r in A})} books; ODD {check.ODD}, STANDS {check.STANDS}",
                 'lines with an error called safe, no second reading, nobody asked what the book prints:']
         W = [r for r in A if r['kind'] != 'right']
         good = {(r['face'], r['wear'], r['line']) for r in A if r['kind'] == 'right' and r['safe']}

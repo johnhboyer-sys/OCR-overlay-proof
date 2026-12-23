@@ -215,6 +215,28 @@ def test_nobody_need_say_what_the_book_prints(drawn, known, tmp_path, capsys):
         run('check', '--out', str(tmp_path / 'o'), '--characters', str(tmp_path / 'bad.json'))
 
 
+def test_a_broken_stroke_is_no_accent(drawn, tmp_path):
+    """Neither accent was learned.  A u with a gap in it cannot be a ú; one with ink above it can."""
+    ty = drawn[0]
+    keep = np.array([s not in 'ùúûü' for s in ty.sorts])
+    ty = tf.Type([s for s, k in zip(ty.sorts, keep) if k], ty.T[keep], ty.off[keep], ty.r[keep], ty.q[keep], ty.count[keep])
+    im = synth.page(tmp_path / 'page', ['quod haec sunt'] * 3, seed=4)
+    (col, here), = check.check(columns(im), ty)
+    odd = lambda l: [w for w in check.remake(l, here, need_second=False, absent='ùúûü')[1] if "'u' is unlike" in w]
+    n = len('quodhaecs')
+    assert all(l['ch'][n] == 'u' and not odd(l) for l in col)
+
+    def ink(l, rows, cols, dark):                       # Pillow's font has no ú, so its accent is painted on
+        x, y = int(l['xi'][n]), tf.EDGE + tf.UP
+        l['P'] = l['P'].copy()
+        l['P'][y + rows[0]:y + rows[1], x + cols[0]:x + cols[1]] = dark
+        l.pop('unlike', None)
+        return check.unlike(l, here)[n]
+    whole, outside = ink(col[1], (-12, -6), (-12, 0), 0)                    # a gap in the left stem
+    assert whole > check.ODD and outside <= check.STANDS and not odd(col[1])
+    assert ink(col[2], (-31, -26), (-1, 4), .6)[1] > check.STANDS and odd(col[2])
+
+
 def test_a_set_is_ticked_when_some_of_it_is_common():
     ty = tf.Type(['e'], np.zeros((1, tf.H, tf.W), np.float32), np.zeros(1), np.zeros(1), np.zeros(1), np.array([50]))
     got = characters.choose(characters.found(['é' * check.ENOUGH, 'naïf'], ty))

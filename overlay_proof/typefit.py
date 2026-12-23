@@ -1106,13 +1106,23 @@ def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[flo
     return best
 
 
-def unlike(l: dict, ty: Type) -> list[float]:
+def _body(S: np.ndarray) -> tuple[int, int]:
+    """The first and last row of the letter's largest piece from top to foot: of an i, its stem."""
+    on = np.flatnonzero(S.max(1) > .2)
+    if not len(on):
+        return 0, H - 1
+    run = max(np.split(on, np.flatnonzero(np.diff(on) > 1) + 1), key=len)
+    return int(run[0]), int(run[-1])
+
+
+def unlike(l: dict, ty: Type) -> list[tuple[float, float]]:
     """How far each letter's ink is from its own learned picture at the worst spot, three pixels
-    square: 0 the same, 1 a stroke there that the picture lacks, or none where it has one."""
+    square: 0 the same, 1 a stroke there that the picture lacks, or none where it has one.  Twice:
+    anywhere on the letter, and only above and below its body, where an accent stands."""
     res, out = _own(l) - render(l, ty.T), []
     for k, x, d in zip(l['k'], l['xi'], l['dy']):
         if k < 0 or not HALF < x < res.shape[1] - HALF - 1:
-            out.append(1.)
+            out.append((1., 1.))
             continue
         S, a, b = ty.T[k], max(0, HALF - int(ty.q[k]) - 2), HALF + int(ty.r[k]) + 3
         _draw(res, S, x, EDGE + d)
@@ -1125,8 +1135,11 @@ def unlike(l: dict, ty: Type) -> list[float]:
                     if best is None or (off ** 2).sum() < best[0]:
                         best = float((off ** 2).sum()), off
         _draw(res, -S, x, EDGE + d)
-        out.append(1. if best is None else
-                   float(np.abs(np.lib.stride_tricks.sliding_window_view(best[1], (3, 3)).mean((2, 3))).max()))
+        if best is None:
+            out.append((1., 1.))
+            continue
+        off, (top, foot) = np.abs(np.lib.stride_tricks.sliding_window_view(best[1], (3, 3)).mean((2, 3))), _body(S)
+        out.append((float(off.max()), float(max(off[:max(0, top - 3)].max(initial=0), off[foot + 2:].max(initial=0)))))
     return out
 
 
