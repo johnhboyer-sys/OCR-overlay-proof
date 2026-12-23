@@ -4,11 +4,10 @@
 its scan. It answers yes or no, with every reason for a no. `check --json` gives the same for each
 line as `by_line`: `remake` and `why`. A second OCR's reading goes in with `--second`.
 
-**In short.** On twelve made-up books the rule called none of 10,499 lines with a planted error
-safe. It also refused most good lines: it passed 22 of 96 plain lines in clean books, and none in
-worn ones. Where a book never prints `|` or the long s, it passes no line at all. As it stands it
-is strict enough to trust on pages like these, and of little use for most real books. No real page
-has been tried with it.
+**In short.** On made-up books the rule called no line with a planted error safe, in the last round
+of each measurement below. It passes under half of the good lines on clean pages, and none on worn
+ones. Give it `--characters auto`, or it passes nothing in a book that lacks, say, accents. No real
+page has been tried with it.
 
 ## The rule
 
@@ -22,6 +21,7 @@ A line is safe only if all of these hold. Each reason starts with the word in br
      it, for it would be printed so. (`picture`)
    - A character that is not in the table has no known look-alikes, so its line is refused. This
      holds for `/`, `«`, `„`, Greek, and all raised note numbers.
+   - With `--characters`, see below, some look-alikes need not be learned.
 3. Each letter beats each look-alike on the line's own ink. (`margin`)
    - The measure is how much of the ink each one's picture accounts for, at the inking that suits
      it best. A pale or heavy letter is not held against its shape.
@@ -34,6 +34,24 @@ The table is `LOOKALIKES` in `overlay_proof/check.py`. It holds all the forms as
 every digit against every other, small letters against capitals of the same shape, and pairs such as
 `in` and `m`, `li` and `h`. It works both ways, 628 pairs in all.
 
+## Characters the book does not print
+
+Most books never print `|`, the long s or every accent, so those can never be learned, and by
+condition 2 alone no line would pass. `check --characters auto` deals with this without asking anyone.
+
+- The characters come in sets: French, German, long s, square brackets and so on (`SETS` in
+  `overlay_proof/characters.py`). One that stands 10 times or more on the pages, or in the learned
+  type, is common in the book and must be learned as before.
+- Any other character of the sets need not be learned. In its place, each letter that could be one
+  must be close to its own learned picture (`ODD`). An OCR's silence proves nothing, since it can
+  read `[` as `I`, but a `[` is unlike the picture of an `I`.
+- Characters outside the sets, such as digits, capitals and common marks, must still be learned.
+
+`overlay-proof characters` writes a page of tick boxes, already filled in, with a button for each
+language and pictures of the oddest letters on the pages. Nobody has to open it. If a person ticks a
+set, its common characters must be learned, or all of them if none is common. The file it saves goes
+to `check --characters`.
+
 ## Settings
 
 | Setting | Value | Meaning |
@@ -42,15 +60,20 @@ every digit against every other, small letters against capitals of the same shap
 | `BEATS` | 2 | ink by which a letter must beat a look-alike |
 | `SHARE` | .3 | the same lead, as a share of what a clean print of the letter gives |
 | `BLANK` | .5 | share of a mark's ink that counts as a mark left out |
+| `ODD` | .42 | how far a letter may be from its own picture, where a look-alike was not learned |
 
-They were set on nine books and confirmed on the test books of the two earlier rounds below.
+`ODD` was fixed on six setting books, before its test books were read. On those six, every value
+tried from .34 to .50 let no foreign character through and passed the same 35 good lines. At .54 two
+got through, and at .70 twenty-three.
+
+The others were set on nine books and confirmed on the test books of the two earlier rounds below.
 On those nine, the lowest `SHARE` that stopped every wrong line lay between .25 and .3 (`l` printed,
 `1` in the text, FreeSerif). At .25 one wrong line passed. At .4 about a quarter fewer good lines
 pass; at .6 almost none do.
 
 ## The measurement
 
-`python tools/measure_remake.py --work DIR` runs it, in about 45 minutes on four cores.
+`python tools/measure_remake.py --work DIR` runs it, in about an hour on four cores.
 
 - **Books.** Each is one typeface at one wear, with its own type learned from four pages. The faces
   are Liberation Serif, DejaVu Serif and FreeSerif. FreeSerif Bold is only in the test books.
@@ -106,6 +129,33 @@ These are whole lines with no error, with no second reading asked for.
 | Condition 3 | 97 of 10,499 |
 | Condition 2, where the printed letter was never learned | 31 of 7,322 (0 with it on) |
 
+### Books with no foreign characters, `--characters auto`
+
+These are eight more test books, in the same four faces, clean and worn. Their types were learned
+from pages with none of the characters in the sets. Some pages then print one such character on each
+line, and the text has a plain look-alike in its place.
+
+| Lines with an error, no second reading | Called safe | Upper bound |
+|---|---|---|
+| `KINDS` and look-alike pairs | 0 of 3,803 | 0.08% |
+| of these, in lines that were safe before the error | 0 of 924 | 0.32% |
+| the three kinds added | 0 of 1,028 | 0.29% |
+| a foreign character read as a plain one | 0 of 688 | 0.43% |
+| of these, with no flag from the check | 0 of 257 | 1.16% |
+
+With `ODD` left out, 107 of the 688 get through.
+
+| Good lines called safe | Clean | Worn |
+|---|---|---|
+| Plain text | 42 of 96 (44%) | 0 of 96 |
+| Half the letters rare ones | 38 of 96 | 0 of 96 |
+| Either, without `--characters` | 0 of 192 | 0 of 192 |
+
+By face, of 24 plain clean lines: FreeSerif Bold 18, DejaVu Serif 17, Liberation Serif 7, FreeSerif 0.
+
+A first version allowed more for letters that are poorly learned. On the setting books it let
+through 6 of 344 foreign characters, all accented capitals, so that allowance was taken out.
+
 ### Two earlier rounds
 
 There were two rounds of test books before this one. Each showed a fault, so the code was changed
@@ -123,6 +173,7 @@ Two rounds in three found a new fault, so a fourth might too.
 
 - **A real page.** The check on John's real pages waits for his own machine. Made-up books have
   one size of type, straight lines and even paper.
+- **What a real OCR reads.** The sets were filled in from made-up text, not from an OCR's output.
 - **Worn print.** In 3 of the 116 look-alike errors with no flag, the wrong letter still beat the
   printed one, all on worn pages. Something else stopped the line. A broken `I` can look just like
   an `i`. The rule is safe on worn pages because it refuses nearly all of them.
@@ -131,9 +182,3 @@ Two rounds in three found a new fault, so a fourth might too.
 - **An error both readings share** is stopped only by conditions 1 to 3.
 - **The faces.** Liberation Serif and FreeSerif are both like Times.
 - **Review.** A model of another family still has to review the rule and this measurement.
-
-## For John to decide
-
-Most books never print `|`, the long s or every accented letter, so the rule refuses all their lines.
-One way out is to let a person name the forms a book never prints, and leave those out of the
-table for that book. A form named by mistake would then be a look-alike that nothing checks. This is not built.

@@ -194,11 +194,11 @@ plants made-up errors, this scores the OCR's real ones.
 `check --json` also says of each line whether it may be printed again from the learned type in
 place of its scan (`by_line`: `remake`, yes or no, and `why`). It says yes only when nothing
 speaks against the text, and it needs a second OCR's reading of the same pages: `--second FILE`
-for one scan, or `--second FOLDER` of NAME.xml, NAME.jsonl or NAME.txt. Add `--characters auto` as well, or no line passes in a book without, say, accents: the tool then
-finds out from the pages which characters the book prints. You can look at what it found, and
-change it, with `overlay-proof characters PAGES --type type.npz`, which writes a page of tick boxes.
-The rule, and how often
-it was wrong on made-up books, is in [docs/remake-rule.md](docs/remake-rule.md).
+for one scan, or `--second FOLDER` of NAME.xml, NAME.jsonl or NAME.txt. Add `--characters auto`
+as well, or no line passes in a book without, say, accents: the tool then finds out from the pages
+which characters the book prints. To see what it found, or change it, run `overlay-proof characters
+PAGES --type type.npz`, which writes a page of tick boxes. The rule, and how often it was wrong on
+made-up books, is in [docs/remake-rule.md](docs/remake-rule.md).
 
 `overlay-proof demo DIR` runs `learn` and `check` on a made-up book in about half a minute.
 

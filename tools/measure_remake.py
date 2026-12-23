@@ -1,4 +1,4 @@
-"""Measure `check.remake` with planted errors on made-up books.  It takes about 45 minutes on four cores.
+"""Measure `check.remake` with planted errors on made-up books.  It takes about an hour on four cores.
 
     python tools/measure_remake.py --work DIR [--fonts DIR] [--jobs 4]
 
