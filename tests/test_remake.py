@@ -348,7 +348,7 @@ def test_figures_and_capitals_seldom_printed(drawn, known, tmp_path):
     strict = check.remake_words(col[0], here, need_second=False)
     assert not strict[1][1] and any('6' in w and w.endswith('not learned well enough') for w in strict[1][2])
     absent = characters.absent(characters.choose(characters.found([l['text'] for l in col], ty)))
-    assert '6' in absent
+    assert '6' in absent and not set('Iec.,') & set(absent)           # these must always be learned
     got = check.remake_words(col[0], here, need_second=False, absent=absent)[1]
     assert got == ('ab', True, [])
     assert not check.remake_words(col[2], here, need_second=False, absent=absent)[1][1]

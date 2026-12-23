@@ -4,10 +4,9 @@
 its scan. It answers yes or no, with every reason for a no. `check --json` gives the same for each
 line as `by_line`: `remake` and `why`. A second OCR's reading goes in with `--second`.
 
-**In short.** On made-up books the rule called no line with a planted error safe, in the last round
-of each measurement below. It passes under half of the good lines on clean pages, and none on worn
-ones. Give it `--characters auto`, or it passes nothing in a book that lacks, say, accents. No real
-page has been tried with it.
+**In short.** Ask it word by word (`words`), with `--characters auto`. On five real books it had not
+seen, it called no wrong word safe, and it passed 46% of the words the OCR had read right. The more
+worn a word is, the less often it passes. Whole lines hardly ever pass: 1% on the same books.
 
 ## The rule
 
@@ -51,8 +50,8 @@ condition 2 alone no line would pass. `check --characters auto` deals with this 
   read `[` as `I`, but a `[` is unlike the picture of an `I`.
 - Digits, capitals, `q x y z` and marks such as `!` are treated the same way where they were not
   learned well (`ORDINARY`). This loosens condition 2, and only with `--characters`.
-- The common small letters, the period, the comma and the hyphen must always be learned (`LEARNED`).
-  On worn print a `c` can be as close to an `e` as an `e` is.
+- The common small letters, `I`, the period, the comma and the hyphen must always be learned
+  (`LEARNED`). On worn print a `c` can be as close to an `e` as an `e` is.
 
 ## Word by word
 
@@ -84,9 +83,9 @@ to `check --characters`.
 | `STRAY` | .1 | ink beside a word that no letter accounts for, as a share of a usual letter's |
 | `GAP` | 4 | pixels of space a word needs on both sides |
 
-`ODD`, `STANDS` and `STRAY` were set on the four real books under "Real scans", used as setting
-books. **The measurements below were made before that, with `ODD` .42 and `STANDS` .2, unless they say
-otherwise. The new limits are still being measured on other books.**
+`ODD`, `STANDS`, `STRAY` and `GAP` were set on four real books. **The measurements on made-up books
+below were made before that, with `ODD` .42 and `STANDS` .2. Those with the new limits are under
+"Real scans".**
 
 The old values were fixed on six made-up setting books. On those, every `ODD` tried from .34 to .50 let no
 foreign character through and passed the same 33 good lines; at .54 one got through. `STANDS` at .15
@@ -207,51 +206,65 @@ Of six rounds in all, four showed a fault, so a new one might too.
 
 ## Real scans
 
-Four books from archive.org were tested: Latin, 1870; English with the long s, 1761; English, 1857;
-English, 1898. The OCR is the archive's own. The true text is Wikisource's proofread text, laid
-on the OCR's lines. The type was learned from 8 pages with their true text. The other 48 pages
-were the test. The settings were not changed. There was no second reading.
+Nine books from archive.org were used, with the archive's own OCR. The true text is Wikisource's
+proofread text, laid on the OCR's lines. The type of each was learned from 8 pages with their true
+text. No second reading was asked for, and `--characters auto` was on.
 
-| Test pages | Called safe | 95% upper bound |
+**Four setting books** (1761, 1857, 1870 in Latin, 1898). With the old limits no wrong word passed on
+them, but no whole line did either, and only 17% of the words read right. `ODD`, `STANDS`, `STRAY` and `GAP`
+were then set on them. `ODD` went down and `STANDS` up: on these books that lets more good words
+pass and fewer wrong ones.
+
+**Five test books** (1792 with the long s, 1830, 1866, 1889, 1912), 10 pages each:
+
+| Words with an error | Called safe | 95% upper bound |
 |---|---|---|
-| Lines the OCR read wrong | 0 of 542 | 0.55% |
-| Lines with a planted error | 0 of 7,934 | 0.04% |
-| Correct lines, as the OCR read them | 0 of 772 | |
-| Correct lines, all of the true text | 0 of 1,314 | |
+| Read wrong by the OCR | 0 of 716 | 0.42% |
+| Planted: `KINDS`, look-alike pairs, the kinds added | 0 of 7,309 | 0.04% |
+| Planted: a rare letter, taken as never learned, read as a common one | 0 of 1,745 | 0.17% |
 
-The rule let no wrong line through, and no good line either. **For whole lines it is of no use on
-these books.** There are two causes:
-
-- Rare characters are not learned. `1`, `!`, `5`, `0`, `O` and `Q` turn up fewer than 10 times in
-  8 pages, and nearly every line has a letter that one of them could be mistaken for.
-- Real letters vary more than made-up ones. `ODD` and `STANDS` were set on made-up pages, and they
-  stop many letters that are printed correctly.
-
-The same conditions were tried word by word. This is a trial outside the tool.
-
-| Words | Called safe |
+| Read right by the OCR | Called safe |
 |---|---|
-| Words the OCR read wrong | 0 of 614 (bound 0.49%) |
-| Words with a planted error, 16 pages learned | 0 of 1,506 (bound 0.20%) |
-| Words the OCR read right | 1,831 of 10,665 (17%) |
+| Words | 5,018 of 10,923 (46%) |
+| Whole lines | 9 of 778 (1%) |
 
-A word that only has a space lost or added is not counted as wrong. 23 of 403 of those were called
-safe.
+- **By book:** 1912 70%, 1866 57%, 1889 35%, 1792 20%, 1830 19%.
+- **By wear:** of the fifth of the words closest to the learned type 64% pass, of the fifth furthest
+  from it 30%, and of the worst tenth 16%. This is from two pages of each book.
+- **By length:** half or more of the words of up to three letters pass, and about a quarter of those
+  of seven or more.
+- A word with only a space lost or added is not counted as wrong. 27 of 815 of those passed.
 
-Most of the words that pass are short. About a third of three-letter words pass, and 4% or fewer of
-those with six letters or more. Damaged words pass less often: 17% of the fifth closest to the learned
-type, 9% of the fifth furthest from it. These two counts come from 8 of the test pages.
+Three things were put right after this test was first run:
 
-More pages to learn from help a little. On the same 18 test pages of three books, 16 pages in
-place of 8 raised the words that pass from 17.7% to 19.5%. No whole line passed with either.
+- `I` was moved to the letters that must be learned. With `I` taken as never learned, an `l` standing
+  alone had passed for it twice. The change can only refuse more. The one book where it matters was
+  judged again, and the tries with `I` taken as never learned (165) are left out above.
+- Ten words counted as wrong were right. The true text lacked dots that are printed, and had one slip
+  of its own. Each was looked at on the scan, and the true text was corrected.
+- In the 1792 book the proofread text has `s` for the long s. It was put back by the rules of the
+  time and checked against the OCR and, where they differed, the scan.
 
 Lines whose OCR could not be matched to the true text were left out, so the worst OCR is not
 in these numbers. The scripts for this test are not in the repository.
 
+**The made-up books again.** The eight books under "Books with no foreign characters" were judged
+again word by word, with the new limits. They are no fresh test: a first try let four wrong words
+through, and the rule was changed for them.
+
+| | Clean | Worn |
+|---|---|---|
+| Good words called safe, plain text | 783 of 877 (89%) | 182 of 898 (20%) |
+| Good lines called safe, plain text | 41 of 96 | 0 of 96 |
+| Words with an error called safe | 0 of 2,779 | 1 of 2,801 |
+
+The one is a word whose faint full stop the text had lost. The stop stands beside the word, where the
+scan is kept, so it would still be on the page.
+
 ## What is not proved
 
-- **John's own pages.** The check on them waits for his own machine. The four books above are good
-  scans of ordinary print.
+- **John's own pages.** The check on them waits for his own machine. The nine books above are
+  good scans of ordinary print.
 - **Worn print.** In 2 of the 116 look-alike errors with no flag, the wrong letter still beat the
   printed one, both on worn pages. Something else stopped the line. A broken `I` can look just like
   an `i`. The rule is safe on worn pages because it refuses nearly all of them.

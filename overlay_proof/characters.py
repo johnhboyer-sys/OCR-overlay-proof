@@ -25,8 +25,9 @@ SETS = {k: v + v.upper().replace('S', '') if v.isalpha() else v for k, v in SETS
 SETS['Other accents'] = ''.join(sorted(c for c in check.LOOKS if len(c) == 1 and len(unicodedata.normalize('NFD', c)) > 1
                                        and not any(c in v for v in SETS.values())))
 # printed in most books, but some so seldom that few pages teach them: not on the page of ticks.  The
-# LEARNED ones must always be learned well: on worn print a c can be as close to an e as an e is
-LEARNED = 'abcdefghilmnoprstuv.,-'
+# LEARNED ones must always be learned well: on worn print a c can be as close to an e as an e is, and an l
+# to an I on any print
+LEARNED = 'abcdefghilmnoprstuvI.,-'
 ORDINARY = ''.join(sorted(c for c in check.LOOKS if len(c) == 1 and c not in LEARNED and not any(c in v for v in SETS.values())))
 # one click each: the languages a book is in
 LANGUAGES = {'English': ['j, k and w'], 'Latin': ['æ and œ'], 'French': ['French', 'j, k and w'], 'German': ['German', 'j, k and w'],
