@@ -182,15 +182,58 @@ and new books were made. The settings stayed the same from the first round to th
 
 Of six rounds in all, four showed a fault, so a new one might too.
 
+## Real scans
+
+Four books from archive.org were tested: Latin, 1870; English with the long s, 1761; English, 1857;
+English, 1898. The OCR is the archive's own. The true text is Wikisource's proofread text, laid
+on the OCR's lines. The type was learned from 8 pages with their true text. The other 48 pages
+were the test. The settings were not changed. There was no second reading.
+
+| Test pages | Called safe | 95% upper bound |
+|---|---|---|
+| Lines the OCR read wrong | 0 of 542 | 0.55% |
+| Lines with a planted error | 0 of 7,934 | 0.04% |
+| Correct lines, as the OCR read them | 0 of 772 | |
+| Correct lines, all of the true text | 0 of 1,314 | |
+
+The rule let no wrong line through, and no good line either. **For whole lines it is of no use on
+these books.** There are two causes:
+
+- Rare characters are not learned. `1`, `!`, `5`, `0`, `O` and `Q` turn up fewer than 10 times in
+  8 pages, and nearly every line has a letter that one of them could be mistaken for.
+- Real letters vary more than made-up ones. `ODD` and `STANDS` were set on made-up pages, and they
+  stop many letters that are printed correctly.
+
+The same conditions were tried word by word. This is a trial outside the tool.
+
+| Words | Called safe |
+|---|---|
+| Words the OCR read wrong | 0 of 614 (bound 0.49%) |
+| Words with a planted error, 16 pages learned | 0 of 1,506 (bound 0.20%) |
+| Words the OCR read right | 1,831 of 10,665 (17%) |
+
+A word that only has a space lost or added is not counted as wrong. 23 of 403 of those were called
+safe.
+
+Most of the words that pass are short. About a third of three-letter words pass, and 4% or fewer of
+those with six letters or more. Damaged words pass less often: 17% of the fifth closest to the learned
+type, 9% of the fifth furthest from it. These two counts come from 8 of the test pages.
+
+More pages to learn from help a little. On the same 18 test pages of three books, 16 pages in
+place of 8 raised the words that pass from 17.7% to 19.5%. No whole line passed with either.
+
+Lines whose OCR could not be matched to the true text were left out, so the worst OCR is not
+in these numbers. The scripts for this test are not in the repository.
+
 ## What is not proved
 
-- **A real page.** The check on John's real pages waits for his own machine. Made-up books have
-  one size of type, straight lines and even paper.
-- **What a real OCR reads.** The sets were filled in from made-up text, not from an OCR's output.
+- **John's own pages.** The check on them waits for his own machine. The four books above are good
+  scans of ordinary print.
 - **Worn print.** In 2 of the 116 look-alike errors with no flag, the wrong letter still beat the
   printed one, both on worn pages. Something else stopped the line. A broken `I` can look just like
   an `i`. The rule is safe on worn pages because it refuses nearly all of them.
-- **Italics and small capitals.** None were in the test books.
+- **Italics and small capitals.** None were in the made-up books, and none were counted apart in the
+  real ones.
 - **Spaces.** Conditions 1 to 3 do not see a space lost or added. Only the second reading does.
 - **An error both readings share** is stopped only by conditions 1 to 3.
 - **The faces.** Liberation Serif and FreeSerif are both like Times.
