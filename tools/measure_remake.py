@@ -34,7 +34,7 @@ WEAR = {'clean': 0, 'worn': 1, 'badly worn': 2}             # see `synth.page`
 SET = [('set', f, w, 100 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in list(FACES)[:3])]
 TEST = [('test', f, w, 400 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
 # Books with no foreign characters, by `characters`: for the lines remade when nobody says what the book prints
-PLAIN = [('plain-' + role, f, w, seed + n) for role, seed, faces in (('set', 500, list(FACES)[:3]), ('test', 700, list(FACES)))
+PLAIN = [('plain-' + role, f, w, seed + n) for role, seed, faces in (('set', 500, list(FACES)[:3]), ('test', 800, list(FACES)))
          for n, (w, f) in enumerate((w, f) for w in ('clean', 'worn') for f in faces)]
 FOREIGN = ''.join(sorted(set(''.join(characters.SETS.values()))))
 LEARN_PAGES, LEARN_LINES = 4, 38

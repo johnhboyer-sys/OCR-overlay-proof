@@ -99,7 +99,7 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
 BEATS, SHARE = 2., .3   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
 ODD = .42               # a letter this far from its own picture may be one that was never learned
-STANDS = .2             # and with this much ink above or below it, an accented one
+STANDS = .2             # and so may one with this much ink above or below it, where an accent stands
 BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
 
 
@@ -122,7 +122,7 @@ def learned(c: str, ty: tf.Type) -> int:
 
 def _stands_out(has: str, g: str) -> bool:
     """Whether the look-alike `g` always has ink above or below where `has` has any: an accent, or a
-    form taller or deeper.  Then a stroke broken or thickened in the letter itself says nothing for it."""
+    form taller or deeper.  A worn accent can be too faint for ODD, and stands clear of the letter."""
     return (len(g) == 1 and g != has and unicodedata.normalize('NFD', g)[0] == has
             or has == 'i' and g in ('j', '[', ']', '|') or has == 't' and g == 'ſ')
 
@@ -174,7 +174,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
                       need_second=False leaves this one out, for measuring
     `absent` holds the characters the book is taken never to print, or seldom (`characters`).  They
     need not be learned, but a letter that could be one of them must be close to its own picture: no more than
-    ODD off it, or where the other would have ink above or below the letter, no more than STANDS there.
+    ODD off it, and where the other would have ink above or below the letter, no more than STANDS there.
     Every reason starts with one of these names.  `ty` is the type as the column prints it (`check`)."""
     why = [f"flag: {f['kind']} at {f['has'] or f['fits']!r}" + (f", fits {f['fits']!r}" if f['has'] and f['fits'] else '')
            for f in flags(l, ty, all_kinds=True) if f['kind'] != 'worn']
@@ -183,7 +183,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
         has = ''.join(l['ch'][i:j])
         if absent & set(g):
             out = _stands_out(has.rstrip(tf.STYLES + tf.RAISED), g)
-            if any(unlike(l, ty)[n][out] > (STANDS if out else ODD) for n in range(i, j)):
+            if any(far > ODD or out and beyond > STANDS for far, beyond in unlike(l, ty)[i:j]):
                 odd.setdefault(has, []).append(g)
         elif seen < ENOUGH:
             lack.setdefault(has, []).append(g)

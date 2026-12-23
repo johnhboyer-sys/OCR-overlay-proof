@@ -215,8 +215,8 @@ def test_nobody_need_say_what_the_book_prints(drawn, known, tmp_path, capsys):
         run('check', '--out', str(tmp_path / 'o'), '--characters', str(tmp_path / 'bad.json'))
 
 
-def test_a_broken_stroke_is_no_accent(drawn, tmp_path):
-    """Neither accent was learned.  A u with a gap in it cannot be a ú; one with ink above it can."""
+def test_a_faint_accent_never_learned_is_held_back(drawn, tmp_path):
+    """No accented u was learned.  A worn accent is no further from a plain u than ODD, and is caught by where it stands."""
     ty = drawn[0]
     keep = np.array([s not in 'ùúûü' for s in ty.sorts])
     ty = tf.Type([s for s, k in zip(ty.sorts, keep) if k], ty.T[keep], ty.off[keep], ty.r[keep], ty.q[keep], ty.count[keep])
@@ -232,9 +232,10 @@ def test_a_broken_stroke_is_no_accent(drawn, tmp_path):
         l['P'][y + rows[0]:y + rows[1], x + cols[0]:x + cols[1]] = dark
         l.pop('unlike', None)
         return check.unlike(l, here)[n]
-    whole, outside = ink(col[1], (-12, -6), (-12, 0), 0)                    # a gap in the left stem
-    assert whole > check.ODD and outside <= check.STANDS and not odd(col[1])
-    assert ink(col[2], (-31, -26), (-1, 4), .6)[1] > check.STANDS and odd(col[2])
+    whole, outside = ink(col[1], (-31, -26), (-1, 4), .33)
+    assert whole <= check.ODD and outside > check.STANDS and odd(col[1])
+    whole, outside = ink(col[2], (-12, -6), (-12, 0), 0)                    # a gap in the left stem
+    assert whole > check.ODD and outside <= check.STANDS and odd(col[2])
 
 
 def test_a_set_is_ticked_when_some_of_it_is_common():
