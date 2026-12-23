@@ -212,8 +212,8 @@ text. No second reading was asked for, and `--characters auto` was on.
 
 **Four setting books** (1761, 1857, 1870 in Latin, 1898). With the old limits no wrong word passed on
 them, but no whole line did either, and only 17% of the words read right. `ODD`, `STANDS`, `STRAY` and `GAP`
-were then set on them. `ODD` went down and `STANDS` up: on these books that lets more good words
-pass and fewer wrong ones.
+were then set on them. Most of the gain came from the rare characters: they no longer have to be
+learned if the letter is close to its own picture (`ORDINARY`).
 
 **Five test books** (1792 with the long s, 1830, 1866, 1889, 1912), 10 pages each:
 
