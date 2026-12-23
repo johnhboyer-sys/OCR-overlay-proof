@@ -1106,10 +1106,17 @@ def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[flo
     return best
 
 
-def stray(l: dict, ty: Type, words: list[tuple[int, int]], res: np.ndarray) -> list[float]:
+PAPER = .12             # ink fainter than this is the paper's own tone
+
+
+def beside(l: dict, ty: Type, words: list[tuple[int, int]], res: np.ndarray) -> list[tuple[float, int]]:
     """The ink on the paper beside each word (`words`: first and last letters) that no letter accounts
-    for, on the side that has more, as a share of a usual letter's ink on this line."""
-    ink = np.maximum(res[EDGE:EDGE + H], 0).sum(0)
+    for, on the side that has more, as a share of a usual letter's ink on this line; and the narrower
+    space to the words on both sides, in pixels."""
+    known = ty.T[ty.count >= MIN_CHECK] if (ty.count >= MIN_CHECK).any() else ty.T
+    on = np.flatnonzero(np.quantile(known.max(2), .9, axis=0) > .2)       # the rows this line prints on, not the next one's
+    band = res[EDGE + max(0, int(on[0]) - 1):EDGE + int(on[-1]) + 2] if len(on) else res[EDGE:EDGE + H]
+    ink = np.where(band > PAPER, band, 0).sum(0)
     usual = max(float(np.median([ty.T[k].sum() for k in l['k'] if k >= 0] or [1.])), 1e-6)
     left = [int(l['xi'][a] - ty.q[l['k'][a]]) for a, _ in words]
     right = [int(l['xi'][b - 1] + ty.r[l['k'][b - 1]]) for _, b in words]
@@ -1118,6 +1125,7 @@ def stray(l: dict, ty: Type, words: list[tuple[int, int]], res: np.ndarray) -> l
         lo = right[n - 1] if n else a - HALF
         hi = left[n + 1] if n + 1 < len(words) else b + HALF
         out.append(max(float(ink[max(0, min(x, y) - 1):max(x, y) + 2].sum()) for x, y in ((lo, a), (b, hi))) / usual)
+        out[-1] = out[-1], min(a - lo, hi - b)
     return out
 
 

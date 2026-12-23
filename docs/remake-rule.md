@@ -27,7 +27,9 @@ A line is safe only if all of these hold. Each reason starts with the word in br
      it best. A pale or heavy letter is not held against its shape.
    - Blank paper counts as a look-alike of every mark. If ink that no letter accounts for could be
      a mark, the line is refused.
-   - A line with `rn` in its text is always refused, since a worn `m` can win as `rn` (`UNSETTLED`).
+   - `rn` is always refused, since a worn `m` can win as `rn`. So is `I`, since a smeared `l` can win
+     as `I` (`UNSETTLED`).
+   - Every letter must be close to its own picture (`ODD`), whatever it is up against. (`picture`)
 4. A second OCR reads the line the same, after NFC and with spacing evened out. With no second
    reading the line is not safe. `need_second=False` leaves this condition out. (`second reading`)
 
@@ -61,6 +63,8 @@ words it is sure of can be printed again, and the rest of the line keeps its sca
   letters counts against the words on both sides.
 - The paper beside the word must hold no ink that no letter accounts for (`STRAY`). Without this, a
   `with` that the text gives as `wit` would pass, since what is left of it matches.
+- The word must have space on both sides (`GAP`). Without it, the next word may have been set on the
+  ink of the lost letter.
 
 `overlay-proof characters` writes a page of tick boxes, already filled in, with a button for each
 language and pictures of the oddest letters on the pages. Nobody has to open it. If a person ticks a
@@ -75,9 +79,10 @@ to `check --characters`.
 | `BEATS` | 2 | ink by which a letter must beat a look-alike |
 | `SHARE` | .4 | the same lead, as a share of what a clean print of the letter gives |
 | `BLANK` | .5 | share of a mark's ink that counts as a mark left out |
-| `ODD` | .32 | how far a letter may be from its own picture, where a look-alike was not learned |
+| `ODD` | .32 | how far a letter may be from its own picture |
 | `STANDS` | .25 | the same, only above and below the letter, where that look-alike would have ink |
-| `STRAY` | .15 | ink beside a word that no letter accounts for, as a share of a usual letter's |
+| `STRAY` | .1 | ink beside a word that no letter accounts for, as a share of a usual letter's |
+| `GAP` | 4 | pixels of space a word needs on both sides |
 
 `ODD`, `STANDS` and `STRAY` were set on the four real books under "Real scans", used as setting
 books. **The measurements below were made before that, with `ODD` .42 and `STANDS` .2, unless they say

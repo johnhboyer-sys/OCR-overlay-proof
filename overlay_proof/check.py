@@ -98,10 +98,12 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
 # Set on books kept apart from those that measure the rule, ODD, STANDS and STRAY on real ones: docs/remake-rule.md
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
 BEATS, SHARE = 2., .4   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
-UNSETTLED = {('rn', 'm')}       # (text, print) that no margin tells apart: the joins of an m are thin, and wear breaks them
-ODD = .32               # a letter this far from its own picture may be one that was never learned
+# (text, print) that no margin tells apart: the joins of an m are thin, and wear breaks them; a smeared l fills an I
+UNSETTLED = {('rn', 'm'), ('I', 'l')}
+ODD = .32               # a letter this far from its own picture is too worn to be sure of, or may be one never learned
 STANDS = .25            # and so may one with this much ink above or below it, where an accent stands
-STRAY = .15             # so much ink beside a word, in letters, is a letter or mark the text lost from its edge
+STRAY = .1              # so much ink beside a word, in letters, is a letter or mark the text lost from its edge
+GAP = 4                 # pixels: with less space than this beside a word, the next word may stand on a letter it lost
 BETWEEN = ('missing', 'tight', 'extra')       # flags about a place between two letters, not about one letter
 BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
 
@@ -174,7 +176,8 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
       flag            the check has a flag on the line, `worn` aside
       look-alike      one of a letter's look-alikes (LOOKALIKES) was never learned, or too seldom, so
                       nothing shows that the ink is not that one
-      picture         the learned picture of a letter of the line has a piece of another letter in it
+      picture         the learned picture of a letter of the line has a piece of another letter in it,
+                      or the letter is more than ODD off its picture
       margin          a letter does not beat a look-alike clearly enough on this line's ink, or ink
                       that no letter accounts for could be a mark the text leaves out
       second reading  another OCR's reading of the line (`second`) differs, or there is none;
@@ -224,6 +227,7 @@ def _against(l: dict, ty: tf.Type, absent: str, words: list[tuple[int, int]] | N
         why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
         why += [f"look-alike: {has!r} is unlike its picture, and could be {' '.join(dict.fromkeys(g))}, not looked for" for has, g in odd.items()]
         why += [f'picture: {c!r} was learned with a piece of another letter' for c in dict.fromkeys(ch) if _spoilt(c, ty)]
+        why += [f'picture: {c!r} is unlike its picture' for c in dict.fromkeys(c for c, (far, _) in zip(ch, unlike(l, ty)[a:b]) if far > ODD)]
         why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
         out += [(a, b, w) for w in why]
     return out
@@ -234,7 +238,7 @@ def remake_words(l: dict, ty: tf.Type, second: str | None = None, need_second: b
     """`remake` asked of each word by itself: (the word, whether it may be printed again, why not).
     The rest of the line keeps its scan, so nothing against another word counts here, but the paper
     on both sides of the word does: a letter the text lost from its edge leaves its ink there
-    (`stray`)."""
+    (`typefit.beside`)."""
     W, S, at = tf.nfc(l['text']).split(), [], 0
     for n, w in enumerate(W):
         k = len(tf.word_sorts(w, n not in l.get('loose', ())))
@@ -247,12 +251,14 @@ def remake_words(l: dict, ty: tf.Type, second: str | None = None, need_second: b
         why[S.index((a, b))].append(w)
     res = tf._own(l) - tf.render(l, ty.T)
     marks = [s for s, n in zip(ty.sorts, ty.seen) if n and s in LOOKS and not s.isalnum()]
-    for n, ((a, b), ink) in enumerate(zip(S, tf.stray(l, ty, S, res))):
+    for n, ((a, b), (ink, gap)) in enumerate(zip(S, tf.beside(l, ty, S, res))):
         left, mark = tf.left_over({**l, 'xi': l['xi'][a:b]}, ty, marks, res)
         if left > BLANK:
             why[n].append(f'margin: ink the text leaves out could be {mark!r}')
         if ink > STRAY:
             why[n].append('stray: ink beside the word that no letter accounts for')
+        if gap < GAP:
+            why[n].append('stray: no space beside the word')
     if need_second:
         same = set()
         if second is not None:

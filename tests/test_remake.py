@@ -362,3 +362,34 @@ def test_json_tells_each_word(drawn, tmp_path, capsys):
     got = json.loads(capsys.readouterr().out)['by_line']
     assert [[w['text'] for w in r['words']] for r in got] == [s.split() for s in say]
     assert all(w['remake'] is False and 'second reading: none given' in w['why'] for r in got for w in r['words'])
+
+
+def test_the_next_word_cannot_hide_a_lost_letter(drawn, known, tmp_path):
+    """The s of eos is lost, and the s of sunt is set on its ink: no ink is left, but no space either."""
+    im = synth.page(tmp_path / 'page', ['quod eos sunt haec', 'the raven, a cat: do'], seed=3)
+    (col, here), = check.check(columns(im), drawn[0])
+    words = lambda: [ok for _, ok, _ in check.remake_words(col[0], here, need_second=False)]
+    assert words() == [True] * 4
+    check.reset(col[0], 'quod eo sunt haec', here)
+    col[0]['xi'] = col[0]['xi'].copy()
+    col[0]['xi'][6] = col[0]['xi'][5] + round(here.r[here.idx['o']] + here.q[here.idx['s']])
+    assert not words()[1]
+
+
+def test_a_capital_i_is_never_told_from_an_l():
+    assert check.unsettled(['I'], 'l') and not check.unsettled(['l'], 'I')
+
+
+def test_a_letter_unlike_its_picture_is_held_back_though_all_were_learned(drawn, known, tmp_path):
+    im = synth.page(tmp_path / 'page', ['quod haec sunt'] * 2, seed=4)
+    (col, here), = check.check(columns(im), drawn[0])
+    l, n = col[0], len('quodhaecs')
+    assert check.remake(l, here, need_second=False)[0]
+    x, y = int(l['xi'][n]), tf.EDGE + tf.UP
+    l['P'] = l['P'].copy()
+    l['P'][y - 12:y - 6, x - 12:x] = 0                                     # a gap in the left stem of the u
+    l.pop('unlike')
+    assert check.unlike(l, here)[n][0] > check.ODD
+    ok, why = check.remake(l, here, need_second=False)
+    assert not ok and any(w.startswith("picture: 'u' is unlike") for w in why), why
+    assert [ok for _, ok, _ in check.remake_words(l, here, need_second=False)] == [True, True, False]
