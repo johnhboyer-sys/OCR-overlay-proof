@@ -7,7 +7,7 @@ import random
 import numpy as np
 import pytest
 
-from overlay_proof import check, cli, pages, synth, typefit as tf
+from overlay_proof import characters, check, cli, pages, synth, typefit as tf
 
 RIGHT, WRONG = 'natura est [GG8: secundum', 'natura est IGG8: secundum'
 
@@ -179,6 +179,50 @@ def test_a_mark_the_table_lacks_blocks_the_line(drawn, known, monkeypatch):
     monkeypatch.delitem(check.LOOKS, 'q')
     (col, here), = check.check(columns(im), ty)
     assert any(w == "look-alike: 'q' has none listed" for w in check.remake(col[0], here, need_second=False)[1])
+
+
+def test_nobody_need_say_what_the_book_prints(drawn, known, tmp_path, capsys):
+    """A type that never saw a bracket, a bar, a j or a k: no line with an h is safe, until
+    `characters` finds none of them on the pages.  A k the OCR read as h is still held back."""
+    ty, _, _ = drawn
+    n = ty.count.copy()
+    n[[ty.idx[c] for c in '[]|jkwJKW']] = 0
+    ty = tf.Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, n)
+    say = ['quod haec habet', 'thema horum', 'quod eum uterque nos', 'haec sunt'] * 2 + ['quod kaec et nos']
+    im = synth.page(tmp_path / 'page', say, seed=8)
+    retext(im, 8, 'quod haec et nos')
+    ty.save(tmp_path / 't.npz')
+    run = lambda what, *more: (capsys.readouterr(), cli.main([what, str(im), '--type', str(tmp_path / 't.npz'), '--json', *more]),
+                               json.loads(capsys.readouterr().out))[2]
+    reasons = lambda got: [[w for w in r['why'] if not w.startswith('second')] for r in got['by_line']]
+    strict = reasons(run('check', '--out', str(tmp_path / 'o')))
+    assert any('could be' in w and 'k' in w and w.endswith('not learned well enough') for w in strict[0])
+    auto = reasons(run('check', '--out', str(tmp_path / 'o'), '--characters', 'auto'))
+    assert auto[0] == [] and auto[1] == [] and any(w.startswith(("look-alike: 'h' is unlike", 'flag')) for w in auto[8]), auto
+
+    got = run('characters', '--out', str(tmp_path / 'c'))
+    assert got['printed'] == [] and not any(got['found'].values())
+    page = open(got['page'], encoding='utf-8').read()
+    assert page.count('type="checkbox"') == len(characters.SETS) and '@' not in page.split('<script>')[0].split('</style>')[1]
+    assert page.split('read as ')[1][0] == 'h'                                 # the k's picture comes first
+    assert reasons(run('check', '--out', str(tmp_path / 'o'), '--characters', got['characters'])) == auto
+    # a person ticks the k: then it must be learned
+    ticks = json.loads(open(got['characters'], encoding='utf-8').read())
+    (tmp_path / 'mine.json').write_text(json.dumps({**ticks, 'printed': ['j, k and w']}), encoding='utf-8')
+    assert any(w.startswith("look-alike: 'h' could be k") for w in reasons(run('check', '--out', str(tmp_path / 'o'), '--characters', str(tmp_path / 'mine.json')))[0])
+    (tmp_path / 'bad.json').write_text('[]', encoding='utf-8')
+    with pytest.raises(SystemExit, match='not a file saved'):
+        run('check', '--out', str(tmp_path / 'o'), '--characters', str(tmp_path / 'bad.json'))
+
+
+def test_a_set_is_ticked_when_some_of_it_is_common():
+    ty = tf.Type(['e'], np.zeros((1, tf.H, tf.W), np.float32), np.zeros(1), np.zeros(1), np.zeros(1), np.array([50]))
+    got = characters.choose(characters.found(['é' * check.ENOUGH, 'naïf'], ty))
+    assert 'French' in got['printed'] and 'German' not in got['printed']
+    out = characters.absent(got)
+    assert 'é' not in out and 'ï' in out and '[' in out                          # one ï does not make it common
+    assert set('àÿ') <= set(out) and not set('äöü') & set(characters.absent({**got, 'printed': got['printed'] + ['German']}))
+    assert all(c in check.LOOKS for v in characters.SETS.values() for c in v if c.islower() or not c.isalpha())
 
 
 def test_the_table_goes_both_ways_and_holds_what_is_planted():

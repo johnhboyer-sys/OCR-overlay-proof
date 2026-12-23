@@ -1106,6 +1106,30 @@ def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[flo
     return best
 
 
+def unlike(l: dict, ty: Type) -> list[float]:
+    """How far each letter's ink is from its own learned picture at the worst spot, three pixels
+    square: 0 the same, 1 a stroke there that the picture lacks, or none where it has one."""
+    res, out = _own(l) - render(l, ty.T), []
+    for k, x, d in zip(l['k'], l['xi'], l['dy']):
+        if k < 0 or not HALF < x < res.shape[1] - HALF - 1:
+            out.append(1.)
+            continue
+        S, a, b = ty.T[k], max(0, HALF - int(ty.q[k]) - 2), HALF + int(ty.r[k]) + 3
+        _draw(res, S, x, EDGE + d)
+        best = None
+        for dd in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                p, s = res[EDGE + d + dd:EDGE + d + dd + H, x + dx - HALF:x + dx + HALF + 1][:, a:b], S[:, a:b]
+                if p.shape == s.shape:
+                    off = p * min(1.6, max(.6, float((p * s).sum() / ((p * p).sum() + 1e-6)))) - s     # at its own inking
+                    if best is None or (off ** 2).sum() < best[0]:
+                        best = float((off ** 2).sum()), off
+        _draw(res, -S, x, EDGE + d)
+        out.append(1. if best is None else
+                   float(np.abs(np.lib.stride_tricks.sliding_window_view(best[1], (3, 3)).mean((2, 3))).max()))
+    return out
+
+
 SWAP, HELD, LOOSE = 4., .45, 14.      # SWAP 4, not 6: Bonitz then catches 223 of 237 stops set for commas, not 200
 ROOM = 7                # pixels a letter may stand off the place its neighbours give it
 DOT = .5                # half a dot: less is none, more is one

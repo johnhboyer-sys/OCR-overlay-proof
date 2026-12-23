@@ -98,6 +98,7 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
 # Set on made-up books kept apart from those that measure the rule: docs/remake-rule.md
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
 BEATS, SHARE = 2., .3   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
+ODD = .42               # a letter this far from its own picture may be one that was never learned
 BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
 
 
@@ -111,6 +112,19 @@ def _spoilt(c: str, ty: tf.Type) -> str:
     if c not in kept:
         kept[c] = tf.spoilt(ty.T[ty.idx[c]], c) if c in ty.idx else ''
     return kept[c]
+
+
+def learned(c: str, ty: tf.Type) -> int:
+    """How many copies of the character the type was learned from, in any style."""
+    return sum(int(n) for s, n in zip(ty.sorts, ty.seen) if s.rstrip(tf.STYLES + tf.RAISED) == c)
+
+
+def unlike(l: dict, ty: tf.Type) -> list[float]:
+    """`typefit.unlike`, worked out once for the line as it is set."""
+    key = tuple(l['ch']), tuple(l['xi']), id(ty)
+    if l.get('unlike', (None,))[0] != key:
+        l['unlike'] = key, tf.unlike(l, ty)
+    return l['unlike'][1]
 
 
 def contests(l: dict, ty: tf.Type) -> list[tuple]:
@@ -138,7 +152,8 @@ def left_out(l: dict, ty: tf.Type) -> tuple[float, str]:
     return tf.left_over(l, ty, marks, tf._own(l) - tf.render(l, ty.T))
 
 
-def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = True) -> tuple[bool, list[str]]:
+def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = True,
+           absent: str = '') -> tuple[bool, list[str]]:
     """Whether the line may be printed again from the learned type in place of its scan, and why not.
     Only where nothing speaks against the text: a wrong letter in clean type shows no sign of it.
       flag            the check has a flag on the line, `worn` aside
@@ -149,18 +164,24 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
                       that no letter accounts for could be a mark the text leaves out
       second reading  another OCR's reading of the line (`second`) differs, or there is none;
                       need_second=False leaves this one out, for measuring
+    `absent` holds the characters the book is taken never to print, or seldom (`characters`).  They
+    need not be learned, but a letter that could be one of them must be close to its own picture, no more than ODD off it.
     Every reason starts with one of these names.  `ty` is the type as the column prints it (`check`)."""
     why = [f"flag: {f['kind']} at {f['has'] or f['fits']!r}" + (f", fits {f['fits']!r}" if f['has'] and f['fits'] else '')
            for f in flags(l, ty, all_kinds=True) if f['kind'] != 'worn']
-    lack, close = {}, {}
+    lack, close, odd, absent = {}, {}, {}, {c for c in absent if learned(c, ty) < ENOUGH}
     for i, j, g, seen, by, share in contests(l, ty):
         has = ''.join(l['ch'][i:j])
-        if seen < ENOUGH:
+        if absent & set(g):
+            if any(unlike(l, ty)[n] > ODD for n in range(i, j)):
+                odd.setdefault(has, []).append(g)
+        elif seen < ENOUGH:
             lack.setdefault(has, []).append(g)
         if seen and (by < BEATS or share < SHARE):
             close.setdefault(has, set()).add(g)
     why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in l['ch'] if not _listed(c))]
     why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
+    why += [f"look-alike: {has!r} is unlike its picture, and could be {' '.join(dict.fromkeys(g))}, not looked for" for has, g in odd.items()]
     why += [f'picture: {c!r} was learned with a piece of another letter' for c in dict.fromkeys(l['ch']) if _spoilt(c, ty)]
     why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
     ink, mark = left_out(l, ty)

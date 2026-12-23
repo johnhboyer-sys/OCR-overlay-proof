@@ -5,6 +5,7 @@ PAGE XML, as Kraken, eScriptorium or Transkribus export it) or NAME.jsonl (see p
 
     overlay-proof marks   SCANS... --out marks          list how the OCR wrote each mark (once a book)
     overlay-proof learn   SCANS... --type type.npz      learn from pages whose text is checked
+    overlay-proof characters SCANS... --type type.npz   which characters the book prints, for 'remake' (optional)
     overlay-proof check   SCANS... --type type.npz      write the overlay pages and the flags
     overlay-proof measure SCANS... --type type.npz      planted errors on checked pages not learned from
     overlay-proof score   SCANS... --type T --rulings R  the flags against a person's corrections
@@ -25,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import align, check, marks, pages, picture, rulings, score, synth, typefit as tf
+from . import align, characters, check, marks, pages, picture, rulings, score, synth, typefit as tf
 
 IMAGES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
 
@@ -117,7 +118,7 @@ def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog='overlay-proof', description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='do', required=True)
-    for name in ('learn', 'check', 'measure', 'score'):
+    for name in ('learn', 'check', 'measure', 'score', 'characters'):
         p = sub.add_parser(name)
         p.add_argument('scans', nargs='+', help='scan files, or folders of them')
         p.add_argument('--type', type=Path, required=True, help='the learned type (.npz)')
@@ -131,7 +132,11 @@ def main(argv=None) -> None:
             p.add_argument('--out', type=Path, default=Path('overlay'), help='folder for the pages and flags')
             p.add_argument('--second', type=Path, help="another OCR's reading of the same pages, for 'remake' in the --json "
                            'output: a lines file or plain text (for one scan), or a folder of NAME.xml, NAME.jsonl or NAME.txt')
+            p.add_argument('--characters', metavar='FILE', help="for 'remake' in the --json output: the characters.json that "
+                           "'characters' wrote, or 'auto' to take the characters found on these pages")
             p.add_argument('--show-flags', action='store_true', help="list the program's flags under each line")
+        if name == 'characters':
+            p.add_argument('--out', type=Path, default=Path('characters'), help='folder for characters.html and characters.json')
         if name == 'measure':
             p.add_argument('--seed', type=int, default=1)
     m = sub.add_parser('marks')
@@ -214,6 +219,8 @@ def main(argv=None) -> None:
         nothing_set(cols)
         second = _second(a.second, _scans(a.scans), a.columns, table, ruled) if a.second else {}
         done = check.check(cols, ty)
+        absent = '' if not a.characters else characters.load(Path(a.characters)) if a.characters != 'auto' else \
+            characters.absent(characters.choose(characters.found([l['text'] for col in cols for l in col] + list(second.values()), ty)))
         a.out.mkdir(parents=True, exist_ok=True)
         with open(a.out / 'flags.tsv', 'w', newline='', encoding='utf-8') as fh:
             w = csv.writer(fh, delimiter='\t')
@@ -237,9 +244,21 @@ def main(argv=None) -> None:
         if as_json:
             result['by_line'] = [{'page': l.get('page', ''), 'id': l['id'], 'remake': ok, 'why': why}
                                  for col, here in done for l in col
-                                 for ok, why in [check.remake(l, here, second.get((l.get('page', ''), l['id'])))]]
+                                 for ok, why in [check.remake(l, here, second.get((l.get('page', ''), l['id'])),
+                                                              absent=absent)]]
             result['by_line'] += [{'page': k['page'], 'id': k['id'], 'remake': False, 'why': [f"not set: {k['why']}"]}
                                   for k in skipped]
+
+    elif a.do == 'characters':
+        ty = tf.Type.load(a.type)
+        cols = _columns(_scans(a.scans), None, a.scale, log, a.columns, table, ruled, skipped, ty.ratio)
+        nothing_set(cols)
+        page, tsv, got = characters.write(check.check(cols, ty), [l['text'] for col in cols for l in col]
+                                          + [k['text'] or k['read'] for k in skipped], ty, a.out)
+        on = characters.choose(got)['printed']
+        say(f'ticked: {", ".join(on) or "none"}; not found: {", ".join(k for k in got if k not in on)}')
+        say(f'open {page} to change that, or give --characters {tsv} to check as it is')
+        result = {'page': str(page), 'characters': str(tsv), 'printed': on, 'found': got, 'skipped': skipped}
 
     elif a.do == 'measure':
         ty = tf.Type.load(a.type)

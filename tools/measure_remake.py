@@ -25,7 +25,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')          # the books run side
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 
-from overlay_proof import check, pages, synth, typefit as tf
+from overlay_proof import characters, check, pages, synth, typefit as tf
 
 FONTS = Path('/usr/share/fonts/truetype')
 FACES = {'Liberation Serif': 'liberation/LiberationSerif-Regular.ttf', 'DejaVu Serif': 'dejavu/DejaVuSerif.ttf',
@@ -33,6 +33,10 @@ FACES = {'Liberation Serif': 'liberation/LiberationSerif-Regular.ttf', 'DejaVu S
 WEAR = {'clean': 0, 'worn': 1, 'badly worn': 2}             # see `synth.page`
 SET = [('set', f, w, 100 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in list(FACES)[:3])]
 TEST = [('test', f, w, 400 + n) for n, (w, f) in enumerate((w, f) for w in WEAR for f in FACES)]
+# Books with no foreign characters, by `characters`: for the lines remade when nobody says what the book prints
+PLAIN = [('plain-' + role, f, w, seed + n) for role, seed, faces in (('set', 500, list(FACES)[:3]), ('test', 600, list(FACES)))
+         for n, (w, f) in enumerate((w, f) for w in ('clean', 'worn') for f in faces)]
+FOREIGN = ''.join(sorted(set(''.join(characters.SETS.values()))))
 LEARN_PAGES, LEARN_LINES = 4, 38
 LONG_PAGES, SHORT_PAGES, TEST_LINES = 2, 4, 24          # half of each test page is plain text, half full of rare letters
 LONG, SHORT = 52, 26                    # letters a line: whole lines for the share remade, short ones for the errors,
@@ -143,6 +147,101 @@ def book(job, work: Path, fonts: Path) -> list[dict]:
     return out
 
 
+def plain_book(job, work: Path, fonts: Path) -> list[dict]:
+    """A book learned from pages with no character of FOREIGN.  Good lines, planted errors, and pages that
+    print a foreign character on each line which the OCR read as a plain look-alike of it."""
+    kept = work / ('-'.join(map(str, job)).replace(' ', '') + '.jsonl')
+    if kept.exists():
+        return [json.loads(r) for r in open(kept, encoding='utf-8')]
+    role, face, state, seed = job
+    d, rng, out = work / f'{role}-{face}-{state}'.replace(' ', ''), random.Random(seed), []
+    d.mkdir(parents=True, exist_ok=True)
+    draw = lambda name, lines, n: synth.page(d / name, lines, seed=seed * 100 + n, wear=WEAR[state], font_path=str(fonts / FACES[face]))
+    text = [synth.full_lines(LEARN_LINES, rng, FOREIGN) for _ in range(LEARN_PAGES)]
+    if (d / 'type.npz').exists():
+        ty = tf.Type.load(d / 'type.npz')
+    else:
+        ty = check.learn([c for n, t in enumerate(text) for c in columns(draw(f'learn-{n}', t, n))])
+        ty.save(d / 'type.npz')
+
+    def judged(l, here, absent, **about):
+        ok, why = check.remake(l, here, need_second=False, absent=absent)
+        strict = check.remake(l, here, need_second=False)[0] if ok else False
+        return {'role': role, 'face': face, 'wear': state, 'line': f"{l['page']}/{l['id']}", 'safe': ok, 'strict': strict, 'why': why, **about}
+    half = TEST_LINES // 2
+    for n in range(4):                                       # two pages of whole lines, two of short ones for the errors
+        long = n < 2
+        lines = [t for two in zip(synth.text_lines(half, rng, LONG if long else SHORT), synth.full_lines(half, rng, FOREIGN, LONG if long else SHORT)) for t in two]
+        (col, here), = check.check(columns(draw(f'test-{n}', lines, 50 + n)), ty)
+        absent = characters.absent(characters.choose(characters.found(lines, ty)))
+        for i, l in enumerate(col):
+            t = l['text']
+            out.append(judged(l, here, absent, kind='right', long=long, plain=i % 2 == 0))
+            if long:
+                continue
+            tries = [(k, (check.plant(t, k, rng) or [None])[0]) for k in check.KINDS] + [(k, extra(t, k, rng)) for k in EXTRA]
+            pairs = [(f, g) for f in check.LOOKS if f in t for g in check.LOOKS[f] if not set(g) & set(FOREIGN)]
+            tries += [(f'{f}>{g}', t.replace(f, g, 1)) for f, g in rng.sample(pairs, min(5, len(pairs)))]
+            for kind, wrong in tries:
+                if wrong and wrong != t:
+                    check.reset(l, wrong, here)
+                    out.append(judged(l, here, absent, kind=kind, text=wrong, print=t))
+            check.reset(l, t, here)
+    swaps = [(f, g) for f in FOREIGN for g in check.LOOKS.get(f, ()) if not set(g) & set(FOREIGN)]
+    rng.shuffle(swaps)
+    for n in range(0, len(swaps), 40):
+        lines, read = [], []
+        for f, g in swaps[n:n + 40]:
+            t = rng.choice(synth.text_lines(1, rng, SHORT))
+            i = rng.choice([i for i, c in enumerate(t) if c.isalpha()])
+            i = t.find(g) if g in t else i
+            lines.append(t[:i] + f + t[i + len(g) if g in t else i + 1:])
+            read.append(t[:i] + g + t[i + len(g) if g in t else i + 1:])
+        im = draw(f'foreign-{n}', lines, 70 + n)
+        L = [json.loads(s) for s in open(im.with_suffix('.jsonl'), encoding='utf-8')]
+        (col, here), = check.check(columns(im), ty)
+        absent = characters.absent(characters.choose(characters.found(read, ty)))
+        for l, t in zip(col, read):
+            check.reset(l, t, here)
+        for (f, g), l, t, p in zip(swaps[n:n + 40], col, read, lines):
+            if l['text'] == t:
+                out.append(judged(l, here, absent, kind=f'{f}>{g}', foreign=True, text=t, print=p))
+    with open(kept, 'w', encoding='utf-8') as fh:
+        for r in out:
+            fh.write(json.dumps(r, ensure_ascii=False) + '\n')
+    return out
+
+
+def report_plain(R: list[dict]) -> str:
+    out = []
+    for role in ('plain-set', 'plain-test'):
+        A = [r for r in R if r['role'] == role]
+        if not A:
+            continue
+        out += ['', f"== books with no foreign characters, {role}: {len({(r['face'], r['wear']) for r in A})} books; ODD {check.ODD}",
+                'lines with an error called safe, no second reading, nobody asked what the book prints:']
+        W = [r for r in A if r['kind'] != 'right']
+        good = {(r['face'], r['wear'], r['line']) for r in A if r['kind'] == 'right' and r['safe']}
+        for name, L in (('KINDS and pairs', [r for r in W if not r.get('foreign') and r['kind'] not in EXTRA]),
+                        ('  in lines safe before the error', [r for r in W if not r.get('foreign') and r['kind'] not in EXTRA and (r['face'], r['wear'], r['line']) in good]),
+                        ('kinds added', [r for r in W if r['kind'] in EXTRA]), ('a foreign character read as a plain one', [r for r in W if r.get('foreign')]),
+                        ('  of these, no flag', [r for r in W if r.get('foreign') and not any(w.startswith('flag') for w in r['why'])]),
+                        ('  of these, clean', [r for r in W if r.get('foreign') and r['wear'] == 'clean'])):
+            k = sum(r['safe'] for r in L)
+            out.append(f'  {name:42} {k} of {len(L)}' + (f', upper bound {100 * bound(k, len(L)):.2f}%' if L else ''))
+        F = [r for r in W if r.get('foreign')]
+        out.append(f"  proof that the measure can fail, foreign characters let through with ODD left out: "
+                   f"{sum(all('is unlike its picture' in w for w in r['why']) for r in F)} of {len(F)}")
+        out.append('good lines called safe (whole lines):')
+        for wear in ('clean', 'worn'):
+            for plain in (True, False):
+                L = [r for r in A if r['kind'] == 'right' and r['long'] and r['wear'] == wear and r['plain'] == plain]
+                out.append(f"  {'plain text' if plain else 'full of rare letters'}, {wear}: {sum(r['safe'] for r in L)} of {len(L)}; if every look-alike must be learned: {sum(r['strict'] for r in L)}"
+                           + ''.join(f"; {f} {sum(r['safe'] for r in L if r['face'] == f)}" for f in dict.fromkeys(r['face'] for r in L)))
+        out += [f"  let through: {r['kind']!r} {r['face']}, {r['wear']}: print {r['print']!r}, text {r['text']!r}" for r in W if r['safe']][:40]
+    return '\n'.join(out)
+
+
 def safe(r: dict, off: int = 0) -> bool:
     """`check.remake` with need_second=False, from what `judge` kept; `off`, the number of a condition left out."""
     return not r['flags'] and (off == 2 or r['seen'] >= check.ENOUGH) and not r['spoilt'] and (
@@ -232,6 +331,10 @@ def report(R: list[dict]) -> str:
     return '\n'.join(out)
 
 
+def any_book(job, *a) -> list[dict]:
+    return (plain_book if job[0].startswith('plain') else book)(job, *a)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--work', type=Path, required=True)
@@ -240,13 +343,14 @@ def main() -> None:
     ap.add_argument('--only', help='only the books whose name holds this')
     a = ap.parse_args()
     a.work.mkdir(parents=True, exist_ok=True)
-    jobs = [j for j in SET + TEST if not a.only or a.only in '-'.join(map(str, j))]
+    jobs = [j for j in SET + TEST + PLAIN if not a.only or a.only in '-'.join(map(str, j))]
     out = []
     with ProcessPoolExecutor(a.jobs) as pool:
-        for j, R in zip(jobs, pool.map(book, jobs, [a.work] * len(jobs), [a.fonts] * len(jobs))):
+        for j, R in zip(jobs, pool.map(any_book, jobs, [a.work] * len(jobs), [a.fonts] * len(jobs))):
             print(j, len(R), 'lines judged', file=sys.stderr, flush=True)
             out += R
-    print(report(out))
+    print(report([r for r in out if not r['role'].startswith('plain')]) if any(not r['role'].startswith('plain') for r in out) else '')
+    print(report_plain(out))
 
 
 if __name__ == '__main__':
