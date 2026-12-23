@@ -215,6 +215,15 @@ def test_nobody_need_say_what_the_book_prints(drawn, known, tmp_path, capsys):
         run('check', '--out', str(tmp_path / 'o'), '--characters', str(tmp_path / 'bad.json'))
 
 
+def test_rn_is_never_told_from_m(drawn, tmp_path):
+    """A broken m can win as rn by most of a clean print's lead, so rn keeps its scan; m need not."""
+    im = synth.page(tmp_path / 'page', ['interna', 'intema'], seed=6)
+    (col, here), = check.check(columns(im), drawn[0])
+    rn, m = (check.remake(l, here, need_second=False)[1] for l in col)
+    assert any(w.startswith("margin: 'rn'") and 'm' in w.split('beat')[1] for w in rn), rn
+    assert not any(w.startswith("margin: 'm'") for w in m), m
+
+
 def test_a_faint_accent_never_learned_is_held_back(drawn, tmp_path):
     """No accented u was learned.  A worn accent is no further from a plain u than ODD, and is caught by where it stands."""
     ty = drawn[0]

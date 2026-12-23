@@ -86,7 +86,7 @@ def judge(l: dict, here: tf.Type) -> dict:
         C = check.contests(l, here)
         r['seen'] = min((c[3] for c in C), default=0) if all(check._listed(c) for c in l['ch']) else 0
         r['close'] = [[''.join(l['ch'][i:j]), g, n, round(by, 2), round(share, 3)]
-                      for i, j, g, n, by, share in C if n and (share < CLOSE[0] or by < CLOSE[1])]
+                      for i, j, g, n, by, share in C if n and (share < CLOSE[0] or by < CLOSE[1] or check.unsettled(l['ch'][i:j], g))]
         r['spoilt'] = ''.join(dict.fromkeys(c for c in l['ch'] if check._spoilt(c, here)))
         r['blank'] = round(check.left_out(l, here)[0], 3)
     return r
@@ -247,7 +247,7 @@ def report_plain(R: list[dict]) -> str:
 def safe(r: dict, off: int = 0) -> bool:
     """`check.remake` with need_second=False, from what `judge` kept; `off`, the number of a condition left out."""
     return not r['flags'] and (off == 2 or r['seen'] >= check.ENOUGH) and not r['spoilt'] and (
-        off == 3 or r['blank'] <= check.BLANK and all(by >= check.BEATS and share >= check.SHARE for *_, by, share in r['close']))
+        off == 3 or r['blank'] <= check.BLANK and all(by >= check.BEATS and share >= check.SHARE and (f, g) not in check.UNSETTLED for f, g, _, by, share in r['close']))
 
 
 def bound(k: int, n: int) -> float:

@@ -97,7 +97,8 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
 
 # Set on made-up books kept apart from those that measure the rule: docs/remake-rule.md
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
-BEATS, SHARE = 2., .3   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
+BEATS, SHARE = 2., .4   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
+UNSETTLED = {('rn', 'm')}       # (text, print) that no margin tells apart: the joins of an m are thin, and wear breaks them
 ODD = .42               # a letter this far from its own picture may be one that was never learned
 STANDS = .2             # and so may one with this much ink above or below it, where an accent stands
 BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
@@ -118,6 +119,10 @@ def _spoilt(c: str, ty: tf.Type) -> str:
 def learned(c: str, ty: tf.Type) -> int:
     """How many copies of the character the type was learned from, in any style."""
     return sum(int(n) for s, n in zip(ty.sorts, ty.seen) if s.rstrip(tf.STYLES + tf.RAISED) == c)
+
+
+def unsettled(has: list[str], g: str) -> bool:
+    return (''.join(c.rstrip(tf.STYLES + tf.RAISED) for c in has), g) in UNSETTLED
 
 
 def _stands_out(has: str, g: str) -> bool:
@@ -187,7 +192,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
                 odd.setdefault(has, []).append(g)
         elif seen < ENOUGH:
             lack.setdefault(has, []).append(g)
-        if seen and (by < BEATS or share < SHARE):
+        if seen and (by < BEATS or share < SHARE or unsettled(l['ch'][i:j], g)):
             close.setdefault(has, set()).add(g)
     why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in l['ch'] if not _listed(c))]
     why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
