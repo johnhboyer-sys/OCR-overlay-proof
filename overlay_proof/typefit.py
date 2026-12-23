@@ -1106,6 +1106,21 @@ def left_over(l: dict, ty: Type, marks: list[str], res: np.ndarray) -> tuple[flo
     return best
 
 
+def stray(l: dict, ty: Type, words: list[tuple[int, int]], res: np.ndarray) -> list[float]:
+    """The ink on the paper beside each word (`words`: first and last letters) that no letter accounts
+    for, on the side that has more, as a share of a usual letter's ink on this line."""
+    ink = np.maximum(res[EDGE:EDGE + H], 0).sum(0)
+    usual = max(float(np.median([ty.T[k].sum() for k in l['k'] if k >= 0] or [1.])), 1e-6)
+    left = [int(l['xi'][a] - ty.q[l['k'][a]]) for a, _ in words]
+    right = [int(l['xi'][b - 1] + ty.r[l['k'][b - 1]]) for _, b in words]
+    out = []
+    for n, (a, b) in enumerate(zip(left, right)):
+        lo = right[n - 1] if n else a - HALF
+        hi = left[n + 1] if n + 1 < len(words) else b + HALF
+        out.append(max(float(ink[max(0, min(x, y) - 1):max(x, y) + 2].sum()) for x, y in ((lo, a), (b, hi))) / usual)
+    return out
+
+
 def _body(S: np.ndarray) -> tuple[int, int]:
     """The first and last row of the letter's largest piece from top to foot: of an i, its stem."""
     on = np.flatnonzero(S.max(1) > .2)

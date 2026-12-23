@@ -95,12 +95,14 @@ def rivals(l: dict, sorts=()) -> list[tuple[int, int, str, list[str]]]:
     return out
 
 
-# Set on made-up books kept apart from those that measure the rule: docs/remake-rule.md
+# Set on books kept apart from those that measure the rule, ODD, STANDS and STRAY on real ones: docs/remake-rule.md
 ENOUGH = 10             # a look-alike seen fewer times is too poorly drawn to be ruled out by
 BEATS, SHARE = 2., .4   # a letter beats a look-alike by this much ink, and by this share of a clean print's lead
 UNSETTLED = {('rn', 'm')}       # (text, print) that no margin tells apart: the joins of an m are thin, and wear breaks them
-ODD = .42               # a letter this far from its own picture may be one that was never learned
-STANDS = .2             # and so may one with this much ink above or below it, where an accent stands
+ODD = .32               # a letter this far from its own picture may be one that was never learned
+STANDS = .25            # and so may one with this much ink above or below it, where an accent stands
+STRAY = .15             # so much ink beside a word, in letters, is a letter or mark the text lost from its edge
+BETWEEN = ('missing', 'tight', 'extra')       # flags about a place between two letters, not about one letter
 BLANK = .5              # so much of a mark's ink, with no letter to account for it, is a mark the text leaves out
 
 
@@ -181,24 +183,7 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
     need not be learned, but a letter that could be one of them must be close to its own picture: no more than
     ODD off it, and where the other would have ink above or below the letter, no more than STANDS there.
     Every reason starts with one of these names.  `ty` is the type as the column prints it (`check`)."""
-    why = [f"flag: {f['kind']} at {f['has'] or f['fits']!r}" + (f", fits {f['fits']!r}" if f['has'] and f['fits'] else '')
-           for f in flags(l, ty, all_kinds=True) if f['kind'] != 'worn']
-    lack, close, odd, absent = {}, {}, {}, {c for c in absent if learned(c, ty) < ENOUGH}
-    for i, j, g, seen, by, share in contests(l, ty):
-        has = ''.join(l['ch'][i:j])
-        if absent & set(g):
-            out = _stands_out(has.rstrip(tf.STYLES + tf.RAISED), g)
-            if any(far > ODD or out and beyond > STANDS for far, beyond in unlike(l, ty)[i:j]):
-                odd.setdefault(has, []).append(g)
-        elif seen < ENOUGH:
-            lack.setdefault(has, []).append(g)
-        if seen and (by < BEATS or share < SHARE or unsettled(l['ch'][i:j], g)):
-            close.setdefault(has, set()).add(g)
-    why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in l['ch'] if not _listed(c))]
-    why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
-    why += [f"look-alike: {has!r} is unlike its picture, and could be {' '.join(dict.fromkeys(g))}, not looked for" for has, g in odd.items()]
-    why += [f'picture: {c!r} was learned with a piece of another letter' for c in dict.fromkeys(l['ch']) if _spoilt(c, ty)]
-    why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
+    why = [w for _, _, w in _against(l, ty, absent)]
     ink, mark = left_out(l, ty)
     if ink > BLANK:
         why.append(f'margin: ink the text leaves out could be {mark!r}')
@@ -209,6 +194,74 @@ def remake(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = 
         elif even(second) != even(l['text']):
             why.append(f'second reading: differs, {even(second)!r}')
     return not why, why
+
+
+def _against(l: dict, ty: tf.Type, absent: str, words: list[tuple[int, int]] | None = None) -> list[tuple[int, int, str]]:
+    """What speaks against the line's letters: (a, b, reason) for letters a..b-1.  The reasons are
+    put together by letter for the whole line, or, given `words` (their first and last letters), for
+    each word; one about a place between letters counts against the letters on both sides of it."""
+    whole, out = [(0, len(l['ch']))], []
+    fs = [f for f in flags(l, ty, all_kinds=True) if f['kind'] != 'worn']
+    versus, absent = contests(l, ty), {c for c in absent if learned(c, ty) < ENOUGH}
+    for a, b in whole if words is None else words:
+        lack, close, odd, ch = {}, {}, {}, l['ch'][a:b]
+        for i, j, g, seen, by, share in versus:
+            if not (i < b and j > a):
+                continue
+            has = ''.join(l['ch'][i:j])
+            if absent & set(g):
+                high = _stands_out(has.rstrip(tf.STYLES + tf.RAISED), g)
+                if any(far > ODD or high and beyond > STANDS for far, beyond in unlike(l, ty)[i:j]):
+                    odd.setdefault(has, []).append(g)
+            elif seen < ENOUGH:
+                lack.setdefault(has, []).append(g)
+            if seen and (by < BEATS or share < SHARE or unsettled(l['ch'][i:j], g)):
+                close.setdefault(has, set()).add(g)
+        near = lambda f: words is None or a - (f['kind'] in BETWEEN) <= f['i'] < b + (f['kind'] in BETWEEN)
+        why = [f"flag: {f['kind']} at {f['has'] or f['fits']!r}" + (f", fits {f['fits']!r}" if f['has'] and f['fits'] else '')
+               for f in fs if near(f)]
+        why += [f'look-alike: {c!r} has none listed' for c in dict.fromkeys(c for c in ch if not _listed(c))]
+        why += [f"look-alike: {has!r} could be {' '.join(dict.fromkeys(g))}, not learned well enough" for has, g in lack.items()]
+        why += [f"look-alike: {has!r} is unlike its picture, and could be {' '.join(dict.fromkeys(g))}, not looked for" for has, g in odd.items()]
+        why += [f'picture: {c!r} was learned with a piece of another letter' for c in dict.fromkeys(ch) if _spoilt(c, ty)]
+        why += [f"margin: {has!r} does not clearly beat {' '.join(sorted(g))}" for has, g in close.items()]
+        out += [(a, b, w) for w in why]
+    return out
+
+
+def remake_words(l: dict, ty: tf.Type, second: str | None = None, need_second: bool = True,
+                 absent: str = '') -> list[tuple[str, bool, list[str]]]:
+    """`remake` asked of each word by itself: (the word, whether it may be printed again, why not).
+    The rest of the line keeps its scan, so nothing against another word counts here, but the paper
+    on both sides of the word does: a letter the text lost from its edge leaves its ink there
+    (`stray`)."""
+    W, S, at = tf.nfc(l['text']).split(), [], 0
+    for n, w in enumerate(W):
+        k = len(tf.word_sorts(w, n not in l.get('loose', ())))
+        S.append((at, at + k))
+        at += k
+    if at != len(l['ch']):
+        return [(w, False, ['flag: the words and letters do not match']) for w in W]
+    why = [[] for _ in W]
+    for a, b, w in _against(l, ty, absent, S):
+        why[S.index((a, b))].append(w)
+    res = tf._own(l) - tf.render(l, ty.T)
+    marks = [s for s, n in zip(ty.sorts, ty.seen) if n and s in LOOKS and not s.isalnum()]
+    for n, ((a, b), ink) in enumerate(zip(S, tf.stray(l, ty, S, res))):
+        left, mark = tf.left_over({**l, 'xi': l['xi'][a:b]}, ty, marks, res)
+        if left > BLANK:
+            why[n].append(f'margin: ink the text leaves out could be {mark!r}')
+        if ink > STRAY:
+            why[n].append('stray: ink beside the word that no letter accounts for')
+    if need_second:
+        same = set()
+        if second is not None:
+            for op, i, j, _, _ in tf.difflib.SequenceMatcher(None, W, tf.nfc(second).split(), autojunk=False).get_opcodes():
+                same |= set(range(i, j)) if op == 'equal' else set()
+        for n in range(len(W)):
+            if n not in same:
+                why[n].append('second reading: none given' if second is None else 'second reading: differs')
+    return [(w, not y, y) for w, y in zip(W, why)]
 
 
 def check(columns: list[list[dict]], ty: tf.Type) -> list[tuple[list[dict], tf.Type]]:

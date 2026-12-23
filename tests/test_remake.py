@@ -241,7 +241,7 @@ def test_a_faint_accent_never_learned_is_held_back(drawn, tmp_path):
         l['P'][y + rows[0]:y + rows[1], x + cols[0]:x + cols[1]] = dark
         l.pop('unlike', None)
         return check.unlike(l, here)[n]
-    whole, outside = ink(col[1], (-31, -26), (-1, 4), .33)
+    whole, outside = ink(col[1], (-31, -26), (-1, 4), .3)
     assert whole <= check.ODD and outside > check.STANDS and odd(col[1])
     whole, outside = ink(col[2], (-12, -6), (-12, 0), 0)                    # a gap in the left stem
     assert whole > check.ODD and outside <= check.STANDS and odd(col[2])
@@ -295,3 +295,70 @@ def test_json_gains_remake_and_why(drawn, tmp_path, capsys):
     assert not any(w.startswith('second') for r in got['by_line'] for w in r['why'])
     with pytest.raises(SystemExit, match='not a second one'):
         run('--second', str(im.with_suffix('.jsonl')))
+
+
+def test_word_by_word_keeps_only_the_wrong_word_out(drawn, known):
+    ty, im, say = drawn
+    (col, here), = check.check(columns(im), ty)
+    l = col[0]                                                             # quod eum uterque nos
+    words = lambda **k: check.remake_words(l, here, **(k or {'need_second': False}))
+    assert words() == [('quod', True, []), ('eum', True, []), ('uterque', True, []), ('nos', True, [])]
+    check.reset(l, 'quod cum uterque nos', here)
+    got = words()
+    # the bar of the e is left over beside quod too, which may keep its scan for it
+    assert [ok for _, ok, _ in got][1:] == [False, True, True] and any("'c'" in w for w in got[1][2]), got
+    check.reset(l, say[0], here)
+    # the second reading, by word: a word it reads otherwise, and words it parts otherwise
+    assert [w for _, _, w in words()] == [[]] * 4 and [w for _, _, w in words(second=None)] == [['second reading: none given']] * 4
+    assert [ok for _, ok, _ in words(second='quod cum  uterque nos')] == [True, False, True, True]
+    assert [ok for _, ok, _ in words(second='quodeum uterque nos')] == [False, False, True, True]
+
+
+@pytest.mark.parametrize('wrong, n', [('quod eum terque nos', 2), ('quod eum uterqu nos', 2), ('quo eum uterque nos', 0),
+                                      ('quod eum uterque os', 3), ('quod eum uterque no', 3)])
+def test_a_letter_lost_at_the_edge_of_a_word_holds_it_back(drawn, known, wrong, n):
+    """What is left of the word is printed as the text says; the lost letter's ink stands beside it."""
+    ty, im, say = drawn
+    (col, here), = check.check(columns(im), ty)
+    check.reset(col[0], wrong, here)
+    got = check.remake_words(col[0], here, need_second=False)
+    check.reset(col[0], say[0], here)
+    assert not got[n][1], got
+
+
+def test_a_stop_the_text_leaves_out_holds_its_word_back(drawn, known):
+    ty, im, _ = drawn
+    (col, here), = check.check(columns(im), ty)
+    check.reset(col[2], 'the raven a cat: do', here)
+    got = check.remake_words(col[2], here, need_second=False)
+    assert not got[1][1] and got[3][1], got
+
+
+def test_figures_and_capitals_seldom_printed(drawn, known, tmp_path):
+    """No 6 was learned: b waits for it, unless the characters are looked into, and then a letter close to
+    its picture passes.  A 6 read as b does not."""
+    ty, _, _ = drawn
+    n = ty.count.copy()
+    n[[ty.idx[c] for c in '6']] = 0
+    ty = tf.Type(ty.sorts, ty.T, ty.off, ty.r, ty.q, n)
+    say = ['quod ab eo tamen dictum', 'the raven, a cat: do', 'quod a6 eo tamen dictum']
+    im = synth.page(tmp_path / 'page', say, seed=8)
+    retext(im, 2, say[0])
+    (col, here), = check.check(columns(im), ty)
+    strict = check.remake_words(col[0], here, need_second=False)
+    assert not strict[1][1] and any('6' in w and w.endswith('not learned well enough') for w in strict[1][2])
+    absent = characters.absent(characters.choose(characters.found([l['text'] for l in col], ty)))
+    assert '6' in absent
+    got = check.remake_words(col[0], here, need_second=False, absent=absent)[1]
+    assert got == ('ab', True, [])
+    assert not check.remake_words(col[2], here, need_second=False, absent=absent)[1][1]
+
+
+def test_json_tells_each_word(drawn, tmp_path, capsys):
+    ty, im, say = drawn
+    ty.save(tmp_path / 't.npz')
+    capsys.readouterr()
+    cli.main(['check', str(im), '--type', str(tmp_path / 't.npz'), '--out', str(tmp_path / 'o'), '--json'])
+    got = json.loads(capsys.readouterr().out)['by_line']
+    assert [[w['text'] for w in r['words']] for r in got] == [s.split() for s in say]
+    assert all(w['remake'] is False and 'second reading: none given' in w['why'] for r in got for w in r['words'])

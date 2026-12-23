@@ -99,7 +99,8 @@ they read through, and presses "Save corrections" for a `corrections.jsonl` to s
 Never check a page with a type learned from that same page's uncorrected text.
 
 `check --json` also says of each line whether it may be printed again from the learned type
-(`by_line`: `remake`). Only if the person wants that, add `--characters auto` and `--second` with
+(`by_line`: `remake`), and the same of each word (`words`). On real pages use the words: almost no
+whole line passes. Only if the person wants that, add `--characters auto` and `--second` with
 another OCR's reading. Do not ask them which characters the book prints. If they want to see what
 the tool took for granted, run `overlay-proof characters PAGES --type type.npz --out characters --json`
 and open `characters/characters.html` for them; give the file it saves to `check --characters`.

@@ -24,6 +24,10 @@ SETS = {'French': 'àâçéèêëîïôùûüÿœæ', 'German': 'äöü', 'Spani
 SETS = {k: v + v.upper().replace('S', '') if v.isalpha() else v for k, v in SETS.items()}
 SETS['Other accents'] = ''.join(sorted(c for c in check.LOOKS if len(c) == 1 and len(unicodedata.normalize('NFD', c)) > 1
                                        and not any(c in v for v in SETS.values())))
+# printed in most books, but some so seldom that few pages teach them: not on the page of ticks.  The
+# LEARNED ones must always be learned well: on worn print a c can be as close to an e as an e is
+LEARNED = 'abcdefghilmnoprstuv.,-'
+ORDINARY = ''.join(sorted(c for c in check.LOOKS if len(c) == 1 and c not in LEARNED and not any(c in v for v in SETS.values())))
 # one click each: the languages a book is in
 LANGUAGES = {'English': ['j, k and w'], 'Latin': ['æ and œ'], 'French': ['French', 'j, k and w'], 'German': ['German', 'j, k and w'],
              'Spanish': ['Spanish', 'j, k and w'], 'Italian': ['Italian'], 'Portuguese': ['Portuguese'],
@@ -48,9 +52,10 @@ def choose(got: dict[str, dict[str, int]]) -> dict:
 
 def absent(c: dict) -> str:
     """The characters taken never to be printed, or seldom: of a set that is ticked because some of it
-    is common, all the others; of one that only a person ticked, none; of one left unticked, all."""
+    is common, all the others; of one that only a person ticked, none; of one left unticked, all.
+    The ORDINARY ones are always among them: `check.remake` leaves out those that were learned well."""
     keep = ''.join(c['common'][k] or SETS[k] for k in c['printed'])
-    return ''.join(sorted({x for v in SETS.values() for x in v if x not in keep}))
+    return ''.join(sorted({x for v in SETS.values() for x in v if x not in keep} | set(ORDINARY)))
 
 
 def load(path: Path) -> str:

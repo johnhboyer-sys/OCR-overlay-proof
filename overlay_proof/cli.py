@@ -242,11 +242,14 @@ def main(argv=None) -> None:
         result = {'flags': n, 'flags_tsv': str(a.out / 'flags.tsv'), 'page': str(page),
                   'lines': sum(len(col) for col, _ in done), 'skipped': skipped}
         if as_json:
-            result['by_line'] = [{'page': l.get('page', ''), 'id': l['id'], 'remake': ok, 'why': why}
-                                 for col, here in done for l in col
-                                 for ok, why in [check.remake(l, here, second.get((l.get('page', ''), l['id'])),
-                                                              absent=absent)]]
-            result['by_line'] += [{'page': k['page'], 'id': k['id'], 'remake': False, 'why': [f"not set: {k['why']}"]}
+            result['by_line'] = []
+            for col, here in done:
+                for l in col:
+                    other = second.get((l.get('page', ''), l['id']))
+                    ok, why = check.remake(l, here, other, absent=absent)
+                    result['by_line'].append({'page': l.get('page', ''), 'id': l['id'], 'remake': ok, 'why': why, 'words': [
+                        {'text': w, 'remake': ok, 'why': why} for w, ok, why in check.remake_words(l, here, other, absent=absent)]})
+            result['by_line'] += [{'page': k['page'], 'id': k['id'], 'remake': False, 'why': [f"not set: {k['why']}"], 'words': []}
                                   for k in skipped]
 
     elif a.do == 'characters':

@@ -47,7 +47,20 @@ condition 2 alone no line would pass. `check --characters auto` deals with this 
   must be close to its own learned picture (`ODD`). Where the other would have ink above or below
   the letter, as an accent does, that space must also be bare (`STANDS`). An OCR's silence proves nothing, since it can
   read `[` as `I`, but a `[` is unlike the picture of an `I`.
-- Characters outside the sets, such as digits, capitals and common marks, must still be learned.
+- Digits, capitals, `q x y z` and marks such as `!` are treated the same way where they were not
+  learned well (`ORDINARY`). This loosens condition 2, and only with `--characters`.
+- The common small letters, the period, the comma and the hyphen must always be learned (`LEARNED`).
+  On worn print a `c` can be as close to an `e` as an `e` is.
+
+## Word by word
+
+`check.remake_words` asks the same of each word by itself, and `check --json` gives it as `words`. The
+words it is sure of can be printed again, and the rest of the line keeps its scan. Two things differ:
+
+- A reason counts only against the word whose letters it touches. A flag about a place between two
+  letters counts against the words on both sides.
+- The paper beside the word must hold no ink that no letter accounts for (`STRAY`). Without this, a
+  `with` that the text gives as `wit` would pass, since what is left of it matches.
 
 `overlay-proof characters` writes a page of tick boxes, already filled in, with a button for each
 language and pictures of the oddest letters on the pages. Nobody has to open it. If a person ticks a
@@ -62,10 +75,15 @@ to `check --characters`.
 | `BEATS` | 2 | ink by which a letter must beat a look-alike |
 | `SHARE` | .4 | the same lead, as a share of what a clean print of the letter gives |
 | `BLANK` | .5 | share of a mark's ink that counts as a mark left out |
-| `ODD` | .42 | how far a letter may be from its own picture, where a look-alike was not learned |
-| `STANDS` | .2 | the same, only above and below the letter, where that look-alike would have ink |
+| `ODD` | .32 | how far a letter may be from its own picture, where a look-alike was not learned |
+| `STANDS` | .25 | the same, only above and below the letter, where that look-alike would have ink |
+| `STRAY` | .15 | ink beside a word that no letter accounts for, as a share of a usual letter's |
 
-`ODD` and `STANDS` were fixed on six setting books. On those, every `ODD` tried from .34 to .50 let no
+`ODD`, `STANDS` and `STRAY` were set on the four real books under "Real scans", used as setting
+books. **The measurements below were made before that, with `ODD` .42 and `STANDS` .2, unless they say
+otherwise. The new limits are still being measured on other books.**
+
+The old values were fixed on six made-up setting books. On those, every `ODD` tried from .34 to .50 let no
 foreign character through and passed the same 33 good lines; at .54 one got through. `STANDS` at .15
 passes 10 of those lines, and from .25 up it passes 35 or 36.
 
